@@ -196,6 +196,41 @@ shot("ajustes-medio")
 sh("input swipe 640 520 640 120 500"); time.sleep(2)
 shot("ajustes-abajo")
 
+# 0. Con los servidores públicos de verdad (solo informa: pueden estar caídos o limitar a GitHub). La navegación de siempre
+#    y la pregunta piden la ruta por el mismo camino, así que las dos deben dar lo mismo.
+def publico(que):
+    ok = False
+    for _ in range(12):
+        fix(*near(HOME, 60), 20)
+        time.sleep(2)
+        ok = ok or routing()
+    lines = [l[:400] for l in sh("logcat -d -s StradaNav:V").split("\n") if "StradaNav" in l]
+    print(f"INFO  {que}: {'con ruta' if ok else 'SIN ruta'}", *lines, sep="\n      ", flush=True)
+    return ok
+
+
+for extra in ("", "&annotations=maxspeed", "&bearings=0,60;&radiuses=50;"):
+    q = f"https://router.project-osrm.org/route/v1/driving/{HOME[1]},{HOME[0]};{WORK[1]},{WORK[0]}?overview=full&geometries=polyline&steps=true{extra}"
+    r = subprocess.run(["curl", "-g", "-sS", "-m", "12", "-o", "/dev/null", "-w", "HTTP %{http_code} %{time_total}s", q], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print("INFO  curl", extra or "(simple)", r.stdout.decode(), flush=True)
+set_prefs(HOME, **{**base, "nav_route_url": None, "nav_alternatives": False}, trip_zone=1)
+sh("logcat -c")
+hook(f"nav-ir:{WORK[0]},{WORK[1]},Work", 2)
+siempre = publico("navegación de siempre")
+hook("nav-salir", 3)
+sh(f"am force-stop {PKG}")
+sh(f"run-as {PKG} sh -c 'rm -f files/nav_*'")
+set_prefs(HOME, **{**base, "nav_route_url": None}, trip_zone=1)
+sh("logcat -c")
+if drive(HOME, near(HOME, 300), 20, stop=asking):
+    time.sleep(1)
+    sh("input tap 426 362")
+    check(publico("pregunta con «Yes»") or not siempre, "«Yes» consigue la ruta igual que la navegación de siempre")
+    shot("ruta-publica")
+sh(f"am force-stop {PKG}")
+sh(f"run-as {PKG} sh -c 'rm -rf files/nav_*'")
+sh(f"run-as {PKG} ls files")
+
 # 1. Parqueado en casa: nada. Al salir: la pregunta; sin tocar nada, la ruta al trabajo
 set_prefs(HOME, **base, trip_zone=1)
 stay(HOME, 12)
