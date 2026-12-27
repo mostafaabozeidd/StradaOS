@@ -20,6 +20,8 @@ final class Trips {
     static final long PARK_MS = 120000;
     /** Sin posiciones este tiempo = la pantalla estuvo apagada o dormida: donde quedó, estaba parqueado. */
     static final long GAP_MS = 180000;
+    /** Lecturas lejos del lugar para darlo por dejado: al encender, algunos GPS dan primero una posición vieja o equivocada. */
+    private static final int FAR_FIXES = 15;
 
     /** Domingo a jueves; el bit 0 es el domingo (Calendar.DAY_OF_WEEK - 1). */
     static final int DEF_DAYS = 0x1F;
@@ -31,7 +33,7 @@ final class Trips {
     private long lastMs = -1, stillSince = -1;
     private double lastLat, lastLon;
     private boolean parkedTold;
-    private int moving;
+    private int moving, far;
 
     Trips(int savedZone) { zone = savedZone; }
 
@@ -52,6 +54,7 @@ final class Trips {
         if (fresh) {
             stillSince = -1;
             moving = 0;
+            far = 0;
             parkedTold = false;
             from = was;                                            // donde quedó la última vez
             if (from == NONE && kmh < 10) from = zone;             // arranca en el lugar aunque antes no se supiera
@@ -65,13 +68,14 @@ final class Trips {
             from = zone;
             parked = zone;
         }
-        if (from == HOME && dh > LEAVING_M || from == WORK && dw > LEAVING_M) from = NONE;
+        far = from == HOME && dh > LEAVING_M || from == WORK && dw > LEAVING_M ? far + 1 : 0;
+        if (far >= FAR_FIXES) from = NONE;
         return parked;
     }
 
     /** A dónde podría ir: al trabajo si sale de casa, a casa si sale del trabajo; NONE si no se mueve o viene de otro lado. */
     int leavingFor() {
-        if (moving < 3 || from == NONE) return NONE;               // tres lecturas seguidas: no es el temblor del GPS
+        if (moving < 3 || far > 0 || from == NONE) return NONE;    // tres lecturas seguidas: no es el temblor del GPS
         int to = from == HOME ? WORK : HOME;
         return zone == to ? NONE : to;
     }

@@ -33,6 +33,7 @@ def sh(cmd, **k):
 
 def shot(name):
     global shots
+    time.sleep(1.5)   # la ventana ya existe un momento antes de pintarse
     shots += 1
     sh("screencap -p /data/local/tmp/s.png")
     adb("pull", "/data/local/tmp/s.png", f"{OUT}/{shots:02d}-{name}.png")
@@ -66,8 +67,8 @@ def asking():
     return len(re.findall(r"Window #\d+ Window\{[^}]*" + re.escape(ACT), sh("dumpsys window windows"))) > 1
 
 
-def set_prefs(**kv):
-    """Cierra StradaOS, cambia sus ajustes y lo vuelve a abrir (None quita el ajuste)."""
+def set_prefs(at, **kv):
+    """Cierra StradaOS, cambia sus ajustes y lo vuelve a abrir con el GPS ya en «at» (None quita el ajuste)."""
     sh(f"am force-stop {PKG}")
     time.sleep(1)
     x = prefs()
@@ -87,8 +88,9 @@ def set_prefs(**kv):
     adb("push", "/tmp/launcher.xml", "/data/local/tmp/launcher.xml")
     sh("chmod 644 /data/local/tmp/launcher.xml")
     sh(f"run-as {PKG} sh -c 'cat /data/local/tmp/launcher.xml > {PREFS}'")
+    fix(at[0], at[1], 0)
     sh(f"am start -n {ACT}")
-    time.sleep(8)
+    stay(at, 8)
 
 
 def fix(lat, lon, kmh):
@@ -136,7 +138,7 @@ shot("ajustes-sin-configurar")
 base = dict(nav_home=place("Home", HOME), nav_work=place("Work", WORK), nav_app="internal", map_live=True,
             trip_work_days=127, trip_home_days=127, trip_work_from=0, trip_work_to=1435, trip_home_from=0, trip_home_to=1435,
             trip_work_done=None, trip_home_done=None)
-set_prefs(**base, trip_zone=1)
+set_prefs(HOME, **base, trip_zone=1)
 hook("ajustes:12", 6)
 check(prefs().count("&quot;la&quot;") == 2, "los dos lugares quedan guardados")
 shot("ajustes-arriba")
@@ -146,7 +148,7 @@ sh("input swipe 640 520 640 120 500"); time.sleep(2)
 shot("ajustes-abajo")
 
 # 1. Parqueado en casa: nada. Al salir: la pregunta; sin tocar nada, la ruta al trabajo
-set_prefs(**base, trip_zone=1)
+set_prefs(HOME, **base, trip_zone=1)
 stay(HOME, 12)
 check(not asking(), "parqueado en casa no pregunta")
 check(drive(HOME, near(HOME, 300), 20, stop=asking), "al salir de casa pregunta")
@@ -175,7 +177,7 @@ if routing():
     shot("llegada")
 
 # 3. Sale del trabajo: «¿Vas a casa?»; con «No» no hay ruta ni vuelve a preguntar
-set_prefs(**base, trip_zone=2)
+set_prefs(WORK, **base, trip_zone=2)
 stay(WORK, 6)
 check(drive(WORK, near(WORK, 300), 20, stop=asking), "al salir del trabajo pregunta")
 shot("pregunta-casa")
@@ -186,11 +188,11 @@ check(not drive(near(WORK, 300), near(WORK, 700), 20, stop=asking), "después de
 check(not routing(), "con «No» no hay ruta")
 
 # 4. Pasa por la calle de la casa viniendo de otro lado: no pregunta
-set_prefs(**base, trip_zone=0)
+set_prefs(near(HOME, -900), **base, trip_zone=0)
 check(not drive(near(HOME, -900), near(HOME, 900), 60, stop=asking), "pasar por la casa sin haber parqueado no pregunta")
 
 # 5. Fuera del horario no pregunta
-set_prefs(**{**base, "trip_work_days": 0}, trip_zone=1)
+set_prefs(HOME, **{**base, "trip_work_days": 0}, trip_zone=1)
 stay(HOME, 4)
 check(not drive(HOME, near(HOME, 300), 20, stop=asking), "en un día que no está elegido no pregunta")
 
