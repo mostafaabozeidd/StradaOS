@@ -118,7 +118,7 @@ def near(p, meters):
 
 
 def place(name, p):
-    return json.dumps({"name": name, "sub": "", "lat": p[0], "lon": p[1]})
+    return json.dumps({"n": name, "s": "", "la": p[0], "lo": p[1]})
 
 
 adb("wait-for-device")
@@ -138,6 +138,7 @@ base = dict(nav_home=place("Home", HOME), nav_work=place("Work", WORK), nav_app=
             trip_work_done=None, trip_home_done=None)
 set_prefs(**base, trip_zone=1)
 hook("ajustes:12", 6)
+check(prefs().count("&quot;la&quot;") == 2, "los dos lugares quedan guardados")
 shot("ajustes-arriba")
 sh("input swipe 640 520 640 120 500"); time.sleep(2)
 shot("ajustes-medio")
@@ -206,6 +207,23 @@ check(not crash, "la app no se cerró")
 print(sh(f"run-as {PKG} cat files/fallos.txt")[-3000:])
 sin = sorted(set(l for l in log.split("\n") if "StradaI18n" in l))
 print("\n".join(sin[-20:]))
+# Hoja con todas las capturas en el registro del trabajo, para verlas sin descargar el artefacto
+try:
+    import base64
+    import io
+    from PIL import Image
+    fs = sorted(x for x in os.listdir(OUT) if x.endswith(".png"))
+    hoja = Image.new("RGB", (1536, 450 * ((len(fs) + 1) // 2)))
+    for i, x in enumerate(fs):
+        hoja.paste(Image.open(f"{OUT}/{x}").convert("RGB").resize((768, 450)), (i % 2 * 768, i // 2 * 450))
+    buf = io.BytesIO()
+    hoja.save(buf, "JPEG", quality=70)
+    d = base64.b64encode(buf.getvalue()).decode()
+    print("HOJA " + " ".join(fs))
+    for i in range(0, len(d), 4000):
+        print("JPG64 " + d[i:i + 4000])
+except Exception as e:
+    print("sin hoja:", e)
 with open(f"{OUT}/resultado.txt", "w", encoding="utf-8") as f:
     f.write("\n".join(fails) or "todo bien")
 sys.exit(1 if fails else 0)
