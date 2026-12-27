@@ -104,7 +104,7 @@ class Dlg extends AlertDialog {
         if (counted) { counted = false; open = Math.max(0, open - 1); changed(); }
     }
 
-    private static void changed() { Runnable r = onChange; if (r != null) r.run(); }
+    static void changed() { Runnable r = onChange; if (r != null) r.run(); }
 
     private int px(float v) { return (int) (v * S); }
 

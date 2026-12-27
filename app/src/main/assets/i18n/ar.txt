@@ -2575,3 +2575,32 @@ Microntek: botón {}	Microntek: زر {}
 nFore: botón {}	nFore: زر {}
 Goodocom: botón {}	Goodocom: زر {}
 FYT: botón {}	FYT: زر {}
+Casa y trabajo	البيت والشغل
+Lugares	الأماكن
+Activar la navegación de StradaOS	تفعيل ملاحة StradaOS
+Hace falta para esta página: las rutas van en el mapa de StradaOS. El botón de navegación del mapa también la usará	هذه الصفحة تحتاجها: المسارات تعمل على خريطة StradaOS. زر الملاحة على الخريطة سيستخدمها أيضًا
+Toca para guardar dónde estás o buscar la dirección	المس لحفظ مكانك الحالي أو البحث عن العنوان
+Guardar donde estoy ahora	حفظ مكاني الحالي
+Buscar una dirección	البحث عن عنوان
+Ir al trabajo	الذهاب إلى العمل
+Volver a casa	العودة إلى البيت
+Preguntar al salir de casa	اسألني عند مغادرة البيت
+Preguntar al salir del trabajo	اسألني عند مغادرة العمل
+Cuando el carro empieza a andar. Si no eliges en 10 segundos, la ruta empieza sola	عندما تبدأ السيارة في الحركة. إذا لم تختر خلال 10 ثوانٍ يبدأ المسار تلقائيًا
+Desde	من
+Hasta	حتى
+Todos los días	كل الأيام
+Probar la pregunta	تجربة السؤال
+Sale igual que en el carro. «Sí» empieza la ruta de verdad	يظهر كما في السيارة. «نعم» تبدأ المسار فعلًا
+Guarda primero dónde queda tu casa	احفظ مكان البيت أولًا
+Guarda primero dónde queda tu trabajo	احفظ مكان العمل أولًا
+Activa primero la navegación de StradaOS	فعّل ملاحة StradaOS أولًا
+Ya hay una ruta en curso	يوجد مسار قيد التشغيل بالفعل
+Al llegar	عند الوصول
+En el trabajo: detener la navegación	في العمل: إيقاف الملاحة
+En casa: detener la navegación	في البيت: إيقاف الملاحة
+Si parqueas a menos de 200 m y llevas 2 minutos quieto. Más cerca, la ruta se cierra sola como siempre	إذا ركنت على بعد أقل من 200 م وبقيت متوقفًا دقيقتين. أقرب من ذلك ينتهي المسار تلقائيًا كالمعتاد
+¿Vas al trabajo?	ذاهب إلى العمل؟
+¿Vas a casa?	ذاهب إلى البيت؟
+La ruta empieza sola si no eliges	يبدأ المسار تلقائيًا إذا لم تختر
+Todavía no hay ruta; lo intento otra vez en unos segundos	لا يوجد مسار بعد؛ سأحاول مرة أخرى خلال ثوانٍ

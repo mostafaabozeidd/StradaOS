@@ -532,6 +532,8 @@ public class Main extends Activity {
         try { lm.removeUpdates(odoListener); } catch (Throwable ignored) { }
         odoRunning = false;
         if (odoPending > 0) prefs.edit().putFloat("odo_gps_m", prefs.getFloat("odo_gps_m", 0) + odoPending).apply();
+        tripClose();
+        h.removeCallbacks(tripRetry);
         Nav.shutdownTts();
         try { LinkServer.stop(); } catch (Throwable ignored) { }
         Guard.stopWatchdog();
@@ -765,6 +767,7 @@ public class Main extends Activity {
         h.postDelayed(gpsStopRun, 4000);   // 2.47.2: no se apaga al instante (ver startGps)
         h.removeCallbacks(ticker);
         h.removeCallbacks(progressTick);
+        tripClose();
     }
 
     @Override
@@ -15089,6 +15092,126 @@ public class Main extends Activity {
             .show();
     }
 
+    // ───────────────────────── Casa y trabajo ─────────────────────────
+    // Al salir de casa en el horario del trabajo pregunta «¿Vas al trabajo?», y al salir del trabajo en el suyo «¿Vas a
+    // casa?». «Sí», o no tocar nada en 10 s, empieza la ruta más rápida; «No» calla hasta el próximo horario. Los lugares
+    // son los de siempre (nav_home y nav_work) y todo pasa solo con StradaOS a la vista, que es cuando hay GPS.
+    // Al parquear en uno de los dos se hace lo que diga «Al llegar» (por ahora, detener la navegación).
+
+    private static final long TRIP_ASK_MS = 10000;
+    /** Sin ruta (el internet del carro tarda en conectar) se vuelve a intentar durante este tiempo. */
+    private static final long TRIP_RETRY_MS = 5 * 60000L;
+
+    private Trips trips;
+    private TripAsk tripAsk;
+    private boolean tripRouting;
+    private int tripRetryTo;
+    private long tripRetryUntil;
+    private boolean tripRetryTold;
+    private final Runnable tripRetry = new Runnable() { public void run() { tripRoute(tripRetryTo); } };
+
+    private static String tripKey(int to) { return to == Trips.WORK ? "trip_work_" : "trip_home_"; }
+    private static String tripPlaceKey(int place) { return place == Trips.WORK ? "nav_work" : "nav_home"; }
+    private static int tripFrom(int to) { return to == Trips.WORK ? 6 * 60 + 30 : 16 * 60; }
+    private static int tripTo(int to) { return to == Trips.WORK ? 7 * 60 + 30 : 17 * 60 + 30; }
+
+    /** Las rutas van en el mapa de StradaOS: con otra app de navegación (o sin mapa en vivo) no hay ruta que empezar. */
+    private boolean tripNavReady() {
+        return "internal".equals(prefs.getString("nav_app", null)) && prefs.getBoolean("map_live", true);
+    }
+
+    private double[] tripPlace(int place) {
+        Nav.Place p = Nav.savedPlace(this, tripPlaceKey(place));
+        return p == null ? null : new double[]{p.lat, p.lon};
+    }
+
+    private void tripFix(Location l) {
+        if (l.hasAccuracy() && l.getAccuracy() > 100) return;
+        if (trips == null) trips = new Trips(prefs.getInt("trip_zone", Trips.NONE));
+        int was = trips.zone;
+        int parked = trips.fix(SystemClock.elapsedRealtime(), l.getLatitude(), l.getLongitude(),
+            l.hasSpeed() ? l.getSpeed() * 3.6f : Float.NaN, tripPlace(Trips.HOME), tripPlace(Trips.WORK));
+        if (trips.zone != was) prefs.edit().putInt("trip_zone", trips.zone).apply();
+        if (parked != Trips.NONE) tripArrived(parked);
+        int to = trips.leavingFor();
+        if (to != Trips.NONE) tripMaybeAsk(to);
+    }
+
+    /** Parqueado en casa o en el trabajo: solo se toca una ruta que iba para ese mismo lugar. */
+    private void tripArrived(int place) {
+        Nav.Route r = Nav.active;
+        double[] p = tripPlace(place);
+        if (r == null || p == null || !prefs.getBoolean(tripKey(place) + "stop", true)) return;
+        if (Trips.dist(r.destLat, r.destLon, p[0], p[1]) > Trips.RADIUS_M) return;
+        stopInternalNav();
+        toast("Llegaste a tu destino");
+    }
+
+    private void tripMaybeAsk(final int to) {
+        if (tripAsk != null || tripRouting || Nav.active != null || !resumed || isFinishing()) return;
+        final String k = tripKey(to);
+        if (!prefs.getBoolean(k + "on", true) || tripPlace(to) == null || !tripNavReady()) return;
+        final String win = Trips.window(Calendar.getInstance(), prefs.getInt(k + "days", Trips.DEF_DAYS),
+            prefs.getInt(k + "from", tripFrom(to)), prefs.getInt(k + "to", tripTo(to)));
+        if (win == null || win.equals(prefs.getString(k + "done", ""))) return;
+        if (idleView != null) { hideIdle(); idleReset(); }
+        if (winBusy()) return;   // con algo abierto encima espera a que se cierre
+        tripShow(to, new Runnable() { public void run() { prefs.edit().putString(k + "done", win).apply(); } });
+    }
+
+    /** La pregunta. answered corre con cualquier respuesta; si StradaOS deja de verse, se quita sin contar como respondida. */
+    private void tripShow(final int to, final Runnable answered) {
+        tripClose();
+        tripAsk = new TripAsk(this, I18n.t(to == Trips.WORK ? "¿Vas al trabajo?" : "¿Vas a casa?"),
+            I18n.t("La ruta empieza sola si no eliges"), TRIP_ASK_MS, new TripAsk.Answer() { public void on(boolean yes) {
+                tripAsk = null;
+                if (answered != null) answered.run();
+                if (!yes) return;
+                toast("Calculando ruta…");
+                tripRetryUntil = SystemClock.elapsedRealtime() + TRIP_RETRY_MS;
+                tripRetryTold = false;
+                tripRoute(to);
+            }});
+        tripAsk.show();
+        if (!tripAsk.isShowing()) tripAsk = null;
+    }
+
+    private void tripClose() {
+        if (tripAsk != null) tripAsk.close();
+        tripAsk = null;
+    }
+
+    /** La ruta más rápida, sin elegir entre varias: el carro ya va andando. */
+    private void tripRoute(final int to) {
+        h.removeCallbacks(tripRetry);
+        final Nav.Place dest = Nav.savedPlace(this, tripPlaceKey(to));
+        if (dest == null || tripRouting || Nav.active != null || isFinishing()) return;
+        tripRetryTo = to;
+        if (!resumed || Double.isNaN(wLat) || Double.isNaN(wLon)) { tripNoRoute("Esperando señal GPS para calcular la ruta"); return; }
+        List<Nav.Place> stops = new ArrayList<Nav.Place>(1);
+        stops.add(dest);
+        tripRouting = true;
+        Nav.fetchRoutes(this, wLat, wLon, stops, false, new Nav.RoutesCb() {
+            public void onRoutes(List<Nav.Route> routes, String error) {
+                tripRouting = false;
+                if (isFinishing() || Nav.active != null) return;   // mientras tanto se eligió otra ruta a mano
+                if (routes == null || routes.isEmpty()) { tripNoRoute(error != null ? error : "No se pudo calcular la ruta"); return; }
+                Nav.saveRecent(Main.this, dest);
+                Nav.savedHeadingUp = prefs.getBoolean("map_heading", false);
+                cockpitShowMap();
+                arcoShowMap();
+                activateChosenRoute(routes.get(0));
+            }
+        });
+    }
+
+    private void tripNoRoute(String why) {
+        if (SystemClock.elapsedRealtime() < tripRetryUntil) {
+            if (!tripRetryTold && resumed) { tripRetryTold = true; toast("Todavía no hay ruta; lo intento otra vez en unos segundos"); }
+            h.postDelayed(tripRetry, 15000);
+        } else if (resumed) toast(why);
+    }
+
     private boolean launchComponent(ComponentName cn) {
         try {
             Intent i = new Intent(Intent.ACTION_MAIN);
@@ -15274,6 +15397,7 @@ public class Main extends Activity {
             feedMap(l);
             sunSpot(l.getLatitude(), l.getLongitude());
             saveLoc(l);
+            try { tripFix(l); } catch (Throwable e) { Guard.log("Casa y trabajo: " + e); }
             if (premium && Prem.halo()) Halo.Trip.fix(prefs, l.hasSpeed() ? l.getSpeed() * 3.6f : 0, l.hasAltitude() ? l.getAltitude() : Double.NaN);
         }
         public void onStatusChanged(String p, int st, Bundle e) { }
@@ -17718,13 +17842,13 @@ public class Main extends Activity {
 
     // 2.20: Ajustes reordenados (Andrés): cada opción en el apartado donde uno la busca
     static final String[] CAT_NAMES = {"Volver al inicio", "Tu vehículo", "Mantenimientos", "Pantalla de inicio", "Barra de apps", "Apariencia",
-        "Conexión", "Mapa y clima", "Música", "Sistema", "Acerca de", "Personalización"};
-    static final String[] CAT_ICONS = {"arrow_back", "directions_car", "car_repair", "dehaze", "apps", "palette", "usb", "map", "music_note", "tune", "info", "star"};
+        "Conexión", "Mapa y clima", "Música", "Sistema", "Acerca de", "Personalización", "Casa y trabajo"};
+    static final String[] CAT_ICONS = {"arrow_back", "directions_car", "car_repair", "dehaze", "apps", "palette", "usb", "map", "music_note", "tune", "info", "star", "location_on"};
     static final int C_VEHICLE = 1, C_MAINT = 2, C_HOME = 3, C_DOCK = 4, C_LOOK = 5, C_CONN = 6, C_MAP = 7, C_MUSIC = 8, C_SYS = 9, C_ABOUT = 10,
-        C_STYLE = 11;
+        C_STYLE = 11, C_TRIPS = 12;
     /** Orden en pantalla (los números de categoría no cambian: los usan los ganchos de prueba «ajustes:N»). */
     // 2.42 (Bloque 28): en tres grupos: Pantalla · Tu carro · StradaOS
-    static final int[] CAT_ORDER = {0, C_STYLE, C_LOOK, C_HOME, C_DOCK, C_VEHICLE, C_MAINT, C_MAP, C_MUSIC, C_CONN, C_SYS, C_ABOUT};
+    static final int[] CAT_ORDER = {0, C_STYLE, C_LOOK, C_HOME, C_DOCK, C_VEHICLE, C_MAINT, C_MAP, C_TRIPS, C_MUSIC, C_CONN, C_SYS, C_ABOUT};
     /** Título del grupo que empieza en esta categoría (barra lateral de Ajustes), o null. */
     static String catGroup(int c) { return c == C_STYLE ? "Pantalla" : c == C_VEHICLE ? "Tu carro" : c == C_SYS ? "StradaOS" : null; }
 
@@ -17879,6 +18003,7 @@ public class Main extends Activity {
             case C_SYS: catSystem(body); break;
             case C_ABOUT: catAbout(body); break;
             case C_STYLE: catStyle(body); break;
+            case C_TRIPS: catTrips(body); break;
         }
     }
 
@@ -19269,6 +19394,163 @@ public class Main extends Activity {
                     prefs.edit().putBoolean("nav_tls_compat", i == 1).apply(); showSettings(settingsCat);
                 }});
         }
+    }
+
+    /** Casa y trabajo: los dos lugares, cuándo preguntar y qué hacer al llegar. */
+    private void catTrips(LinearLayout body) {
+        if (!tripNavReady()) {
+            LinearLayout nv = section(body, "Navegación");
+            row(nv, "Activar la navegación de StradaOS", "Hace falta para esta página: las rutas van en el mapa de StradaOS. El botón de navegación del mapa también la usará", null,
+                new Runnable() { public void run() {
+                    boolean live = prefs.getBoolean("map_live", true);
+                    prefs.edit().putString("nav_app", "internal").putBoolean("map_live", true).apply();
+                    refreshStates();
+                    if (!live) rebuild();
+                    showSettings(settingsCat);
+                }});
+        }
+        LinearLayout pl = section(body, "Lugares");
+        tripPlaceRow(pl, Trips.HOME, "Casa");
+        tripPlaceRow(pl, Trips.WORK, "Trabajo");
+        tripSection(body, Trips.WORK, "Ir al trabajo", "Preguntar al salir de casa");
+        tripSection(body, Trips.HOME, "Volver a casa", "Preguntar al salir del trabajo");
+        LinearLayout ar = section(body, "Al llegar");
+        String sub = "Si parqueas a menos de 200 m y llevas 2 minutos quieto. Más cerca, la ruta se cierra sola como siempre";
+        tripToggle(ar, "En el trabajo: detener la navegación", sub, tripKey(Trips.WORK) + "stop");
+        tripToggle(ar, "En casa: detener la navegación", sub, tripKey(Trips.HOME) + "stop");
+    }
+
+    private void tripToggle(LinearLayout card, String title, String sub, final String key) {
+        toggle(card, title, sub, prefs.getBoolean(key, true), new IntCb() { public void on(int i) {
+            prefs.edit().putBoolean(key, i == 1).apply(); showSettings(settingsCat);
+        }});
+    }
+
+    private void tripPlaceRow(LinearLayout card, final int place, final String label) {
+        final Nav.Place p = Nav.savedPlace(this, tripPlaceKey(place));
+        row(card, label, p == null ? "Toca para guardar dónde estás o buscar la dirección" : null,
+            p == null ? "Sin configurar" : I18n.t(label).equals(p.name) ? "Guardado" : p.name, new Runnable() { public void run() {
+                String[] items = p == null ? new String[]{"Guardar donde estoy ahora", "Buscar una dirección"}
+                    : new String[]{"Guardar donde estoy ahora", "Buscar una dirección", "Borrar"};
+                new TB(Main.this, dlg()).setTitle(label).setItems(items, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                    if (w == 1) { tripSearch(place, label); return; }
+                    if (w == 2) { Nav.setSavedPlace(Main.this, tripPlaceKey(place), null); toast("Eliminado"); }
+                    // solo con el GPS de ahora: la última posición guardada puede ser de otro lado
+                    else if (lastFix == 0 || SystemClock.elapsedRealtime() - lastFix > 10000) toast("Esperando señal GPS para guardar ubicación");
+                    else saveCurrentGpsAs(tripPlaceKey(place), label);
+                    showSettings(settingsCat);
+                }}).setNegativeButton("Cancelar", null).show();
+            }});
+    }
+
+    private void tripSearch(final int place, final String label) {
+        final android.widget.EditText et = field();
+        et.setSingleLine(true);
+        et.setHint(I18n.t("Escribe una dirección o lugar"));
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setPadding((int) (20 * s), (int) (10 * s), (int) (20 * s), 0);
+        wrap.addView(et, new LinearLayout.LayoutParams(-1, -2));
+        new TB(this, dlg()).setTitle(label).setView(wrap)
+            .setPositiveButton("Buscar", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                String q = et.getText().toString().trim();
+                if (q.length() == 0) { toast("Escribe una dirección o lugar"); return; }
+                toast("Buscando…");
+                Nav.search(Main.this, q, wLat, wLon, useMph(), new Nav.SearchCb() { public void onResult(List<Nav.Place> places, String error) {
+                    if (isFinishing()) return;
+                    if (places == null) toast(error != null ? error : "No se pudo buscar");
+                    else if (places.isEmpty()) toast("No se encontraron resultados");
+                    else tripPick(place, label, places);
+                }});
+            }})
+            .setNegativeButton("Cancelar", null).show();
+    }
+
+    private void tripPick(final int place, String label, final List<Nav.Place> places) {
+        String[] items = new String[places.size()];
+        for (int i = 0; i < items.length; i++) {
+            Nav.Place p = places.get(i);
+            items[i] = p.sub != null && p.sub.length() > 0 ? p.name + "\n" + p.sub : p.name;
+        }
+        new TB(this, dlg()).raw().wide().setTitle(I18n.t(label)).setItems(items, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+            Nav.setSavedPlace(Main.this, tripPlaceKey(place), places.get(w));
+            toast(place == Trips.HOME ? "Guardado en Casa" : "Guardado en Trabajo");
+            if (settingsView != null) showSettings(settingsCat);
+        }}).setNegativeButton(I18n.t("Cancelar"), null).show();
+    }
+
+    private void tripSection(LinearLayout body, final int to, String name, String ask) {
+        final String k = tripKey(to);
+        LinearLayout c = section(body, name);
+        boolean on = prefs.getBoolean(k + "on", true);
+        toggle(c, ask, "Cuando el carro empieza a andar. Si no eliges en 10 segundos, la ruta empieza sola", on, new IntCb() { public void on(int i) {
+            tripSet(k, prefs.edit().putBoolean(k + "on", i == 1));
+        }});
+        if (!on) return;
+        final int days = prefs.getInt(k + "days", Trips.DEF_DAYS);
+        row(c, "Días", null, tripDays(days), new Runnable() { public void run() { tripAskDays(k, days); } });
+        tripTimeRow(c, "Desde", k, "from", tripFrom(to));
+        tripTimeRow(c, "Hasta", k, "to", tripTo(to));
+        row(c, "Probar la pregunta", "Sale igual que en el carro. «Sí» empieza la ruta de verdad", null, new Runnable() { public void run() {
+            if (tripPlace(to) == null) { toast(to == Trips.HOME ? "Guarda primero dónde queda tu casa" : "Guarda primero dónde queda tu trabajo"); return; }
+            if (!tripNavReady()) { toast("Activa primero la navegación de StradaOS"); return; }
+            if (Nav.active != null) { toast("Ya hay una ruta en curso"); return; }
+            closeSettings();
+            tripShow(to, null);
+        }});
+    }
+
+    /** Guarda un cambio del horario; con uno nuevo se puede volver a preguntar hoy mismo. */
+    private void tripSet(String k, SharedPreferences.Editor e) {
+        e.remove(k + "done").apply();
+        showSettings(settingsCat);
+    }
+
+    private void tripTimeRow(LinearLayout card, final String title, final String k, final String which, int def) {
+        final int cur = prefs.getInt(k + which, def);
+        row(card, title, null, fmtMinutes(cur), new Runnable() { public void run() {
+            String fmt = prefs.getString("clock", "auto");
+            boolean h24 = "24".equals(fmt) || ("auto".equals(fmt) && android.text.format.DateFormat.is24HourFormat(Main.this));
+            pickTime(title, cur, h24, new IntCb() { public void on(int m) { tripSet(k, prefs.edit().putInt(k + which, m)); } });
+        }});
+    }
+
+    private static String tripDay(int i) {
+        return new java.text.DateFormatSymbols(I18n.loc).getShortWeekdays()[i + 1];
+    }
+
+    private String tripDays(int days) {
+        if (days == 0x7F) return "Todos los días";
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 7; i++) if ((days & 1 << i) != 0) b.append(b.length() > 0 ? ", " : "").append(tripDay(i));
+        return b.length() == 0 ? "Ninguno" : b.toString();
+    }
+
+    private void tripAskDays(final String k, int days) {
+        final int[] v = {days};
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER);
+        r.setPadding((int) (18 * s), (int) (10 * s), (int) (18 * s), (int) (6 * s));
+        for (int i = 0; i < 7; i++) {
+            final int bit = 1 << i;
+            final TextView d = tv("", 15, TEXT, true);
+            d.setText(tripDay(i));
+            d.setGravity(Gravity.CENTER);
+            final Runnable paint = new Runnable() { public void run() {
+                boolean on = (v[0] & bit) != 0;
+                d.setBackground(round(on ? RED : BTN, 14));
+                d.setTextColor(on ? Color.WHITE : SOFT);
+            }};
+            paint.run();
+            d.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { v[0] ^= bit; paint.run(); } });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (56 * s), 1);
+            lp.leftMargin = lp.rightMargin = (int) (4 * s);
+            r.addView(d, lp);
+        }
+        new TB(this, dlg()).wide().setTitle("Días").setView(r)
+            .setPositiveButton("Listo", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                tripSet(k, prefs.edit().putInt(k + "days", v[0]));
+            }})
+            .setNegativeButton("Cancelar", null).show();
     }
 
     /** 2.48: Mapa y clima → Límites y alertas de vía. */

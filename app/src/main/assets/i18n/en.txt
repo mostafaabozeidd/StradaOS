@@ -2579,3 +2579,32 @@ Microntek: botón {}	Microntek: {} button
 nFore: botón {}	nFore: {} button
 Goodocom: botón {}	Goodocom: {} button
 FYT: botón {}	FYT: {} button
+Casa y trabajo	Home & Work
+Lugares	Places
+Activar la navegación de StradaOS	Turn on StradaOS navigation
+Hace falta para esta página: las rutas van en el mapa de StradaOS. El botón de navegación del mapa también la usará	This page needs it: routes run on the StradaOS map. The map's navigation button will use it too
+Toca para guardar dónde estás o buscar la dirección	Tap to save where you are or search for the address
+Guardar donde estoy ahora	Save where I am now
+Buscar una dirección	Search for an address
+Ir al trabajo	Going to work
+Volver a casa	Going home
+Preguntar al salir de casa	Ask when I leave home
+Preguntar al salir del trabajo	Ask when I leave work
+Cuando el carro empieza a andar. Si no eliges en 10 segundos, la ruta empieza sola	When the car starts moving. If you don't choose within 10 seconds, the route starts by itself
+Desde	From
+Hasta	Until
+Todos los días	Every day
+Probar la pregunta	Try the question
+Sale igual que en el carro. «Sí» empieza la ruta de verdad	It looks the same as in the car. “Yes” really starts the route
+Guarda primero dónde queda tu casa	Save your home first
+Guarda primero dónde queda tu trabajo	Save your work first
+Activa primero la navegación de StradaOS	Turn on StradaOS navigation first
+Ya hay una ruta en curso	A route is already running
+Al llegar	When you arrive
+En el trabajo: detener la navegación	At work: stop navigation
+En casa: detener la navegación	At home: stop navigation
+Si parqueas a menos de 200 m y llevas 2 minutos quieto. Más cerca, la ruta se cierra sola como siempre	If you park within 200 m and stay still for 2 minutes. Closer than that, the route ends by itself as always
+¿Vas al trabajo?	Going to work?
+¿Vas a casa?	Going home?
+La ruta empieza sola si no eliges	Route starts by itself if you don't choose
+Todavía no hay ruta; lo intento otra vez en unos segundos	No route yet; trying again in a few seconds
