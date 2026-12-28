@@ -766,10 +766,11 @@ public class Nav {
 
                 List<Route> routes = null;
                 String err = null;
+                int[] why = new int[1];
                 boolean offlineMode = !hasNetwork(app) || LiveMapView.isOffline();
 
                 if (offlineMode) {
-                    routes = routeFromOfflineList(lat1, lon1, stopsCopy, avoidTolls, avoidHighways);
+                    routes = routeFromOfflineList(lat1, lon1, stopsCopy, avoidTolls, avoidHighways, why);
                     if ((routes == null || routes.isEmpty()) && app != null && stopsCopy.size() == 1) {
                         Route cached = loadCachedRoute(app, lat1, lon1, dest.lat, dest.lon);
                         if (cached != null) { routes = new ArrayList<Route>(1); routes.add(cached); }
@@ -786,7 +787,7 @@ public class Nav {
                     if (routes == null || routes.isEmpty()) err = errOut[0];
                 }
                 if ((routes == null || routes.isEmpty()) && !offlineMode) {
-                    routes = routeFromOfflineList(lat1, lon1, stopsCopy, avoidTolls, avoidHighways);
+                    routes = routeFromOfflineList(lat1, lon1, stopsCopy, avoidTolls, avoidHighways, why);
                     if ((routes == null || routes.isEmpty()) && app != null && stopsCopy.size() == 1) {
                         Route cached = loadCachedRoute(app, lat1, lon1, dest.lat, dest.lon);
                         if (cached != null) { routes = new ArrayList<Route>(1); routes.add(cached); }
@@ -805,7 +806,9 @@ public class Nav {
                     }
                 }
                 final List<Route> fr = routes != null && !routes.isEmpty() ? routes : null;
-                String fallbackErr = err != null ? err : I18n.t("No se encontró ruta");
+                String reason = offlineWhy(why[0]);
+                String fallbackErr = err != null ? err : I18n.t(reason != null ? reason : "No se encontró ruta");
+                if (fr == null) android.util.Log.w("StradaNav", "sin ruta sin conexión: motivo " + why[0]);
                 if (fr == null && offlineMode && LiveMapView.fileMap == null) {
                     fallbackErr = I18n.t("Para rutas largas o sin mapa local hace falta internet");
                 }
@@ -1098,16 +1101,31 @@ public class Nav {
         public Socket createSocket(InetAddress h, int p, InetAddress l, int lp) throws java.io.IOException { return on(d.createSocket(h, p, l, lp)); }
     }
 
+    /** El motivo de no tener ruta sin conexión, en palabras (o null si no se sabe). */
+    private static String offlineWhy(int why) {
+        switch (why) {
+            case OfflineMap.WHY_START_OUT: return "Estás fuera del mapa sin conexión";
+            case OfflineMap.WHY_END_OUT: return "Ese lugar está fuera del mapa sin conexión";
+            case OfflineMap.WHY_FAR: return "Sin internet solo hay rutas de hasta 65 km en línea recta";
+            case OfflineMap.WHY_START_ROAD: return "No hay una calle cerca de ti en el mapa sin conexión";
+            case OfflineMap.WHY_END_ROAD: return "No hay una calle cerca de ese lugar en el mapa sin conexión";
+            case OfflineMap.WHY_SLOW: return "Sin internet, la ruta tardó demasiado en calcularse";
+            case OfflineMap.WHY_NO_WAY: return "El mapa sin conexión no tiene un camino hasta ese lugar";
+            default: return null;
+        }
+    }
+
     private static List<Route> routeFromOfflineList(double lat1, double lon1, List<Place> stops,
-                                                    boolean avoidTolls, boolean avoidHighways) {
+                                                    boolean avoidTolls, boolean avoidHighways, int[] why) {
         OfflineMap fm = LiveMapView.fileMap;
-        if (fm == null || !fm.contains(lat1, lon1)) return null;
-        for (Place p : stops) if (!fm.contains(p.lat, p.lon)) return null;
+        if (fm == null) return null;
+        if (!fm.contains(lat1, lon1)) { why[0] = OfflineMap.WHY_START_OUT; return null; }
+        for (Place p : stops) if (!fm.contains(p.lat, p.lon)) { why[0] = OfflineMap.WHY_END_OUT; return null; }
         OfflineMap.RawRoute combined = new OfflineMap.RawRoute();
         double curLa = lat1, curLo = lon1;
         for (int i = 0; i < stops.size(); i++) {
             Place st = stops.get(i);
-            OfflineMap.RawRoute leg = fm.routeOffline(curLa, curLo, st.lat, st.lon, avoidTolls, avoidHighways);
+            OfflineMap.RawRoute leg = fm.routeOffline(curLa, curLo, st.lat, st.lon, avoidTolls, avoidHighways, why);
             if (leg == null || leg.hops.isEmpty()) return null;
             if (i == 0) {
                 combined.startLat = leg.startLat;
@@ -1317,8 +1335,7 @@ public class Nav {
         try {
             File dir = new File(c.getCacheDir(), "nav_routes");
             dir.mkdirs();
-            String name = Math.round(r.destLat * 10000.0) + "_" + Math.round(r.destLon * 10000.0) + ".json";
-            File dst = new File(dir, name);
+            File dst = new File(dir, routeFile(r.destLat, r.destLon));
             FileOutputStream os = new FileOutputStream(dst);
             os.write(routeToJson(r).toString().getBytes("UTF-8"));
             os.close();
@@ -1335,10 +1352,90 @@ public class Nav {
         } catch (Throwable ignored) { }
     }
 
-    private static Route loadCachedRoute(Context c, double lat1, double lon1, double lat2, double lon2) {
+    // ── Rutas de casa y del trabajo guardadas a propósito para usarlas sin internet ──
+    // Van en files/nav_saved (el caché de arriba lo puede borrar Android y solo tiene los últimos 12 destinos). Cada una
+    // recuerda de dónde sale: si después se cambia uno de los dos lugares, deja de valer.
+
+    static final int SAVED_NONE = 0, SAVED_OK = 1, SAVED_OLD = 2;
+
+    interface SaveCb { void onSaved(String error); }
+
+    private static File savedDir(Context c) { return new File(c.getFilesDir(), "nav_saved"); }
+
+    private static String routeFile(double lat, double lon) {
+        return Math.round(lat * 10000.0) + "_" + Math.round(lon * 10000.0) + ".json";
+    }
+
+    private static boolean savedFor(Context c, Place from, Place to) {
         try {
-            File f = new File(new File(c.getCacheDir(), "nav_routes"),
-                    Math.round(lat2 * 10000.0) + "_" + Math.round(lon2 * 10000.0) + ".json");
+            JSONObject o = new JSONObject(readUtf8(new File(savedDir(c), routeFile(to.lat, to.lon))));
+            return routeFile(from.lat, from.lon).equals(routeFile(o.getDouble("fla"), o.getDouble("flo")));
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** ¿Están guardadas las dos rutas entre estos lugares? SAVED_OLD: hay alguna, pero de otros lugares. */
+    static int savedState(Context c, Place home, Place work) {
+        String[] fs = savedDir(c).list();
+        if (fs == null || fs.length == 0) return SAVED_NONE;
+        return home != null && work != null && savedFor(c, home, work) && savedFor(c, work, home) ? SAVED_OK : SAVED_OLD;
+    }
+
+    /** Pide por internet la ruta de ida y la de vuelta y las guarda. Si falla alguna, quedan las que había. */
+    static void saveBothWays(Context c, final Place home, final Place work, final SaveCb cb) {
+        final Context app = c.getApplicationContext();
+        new Thread(new Runnable() { public void run() {
+            final String err = saveBothWaysNow(app, home, work);
+            UI.post(new Runnable() { public void run() { cb.onSaved(err); } });
+        }}).start();
+    }
+
+    private static String saveBothWaysNow(Context c, Place home, Place work) {
+        if (!hasNetwork(c)) return "Hace falta internet para guardar las rutas";
+        try {
+            Net.init(c);
+            SharedPreferences sp = c.getSharedPreferences("launcher", 0);
+            boolean tolls = sp.getBoolean("nav_avoid_tolls", false), highways = sp.getBoolean("nav_avoid_motorways", false);
+            String server = normalizeOsrmBase(sp.getString("nav_route_url", ""));
+            Place[][] ways = {{home, work}, {work, home}};
+            byte[][] data = new byte[2][];
+            for (int i = 0; i < 2; i++) {
+                List<Place> stops = new ArrayList<Place>(1);
+                stops.add(ways[i][1]);
+                String[] errOut = new String[1];
+                List<Route> rs = fetchOsrmList(c, server, ways[i][0].lat, ways[i][0].lon, Float.NaN, stops, false, tolls, highways, errOut);
+                if (rs == null || rs.isEmpty()) return errOut[0] != null ? errOut[0] : "No se pudo calcular la ruta";
+                data[i] = routeToJson(rs.get(0)).put("fla", ways[i][0].lat).put("flo", ways[i][0].lon).toString().getBytes("UTF-8");
+            }
+            File dir = savedDir(c);
+            dir.mkdirs();
+            File[] tmp = new File[2];
+            for (int i = 0; i < 2; i++) {
+                tmp[i] = new File(dir, "nueva" + i + ".tmp");
+                FileOutputStream os = new FileOutputStream(tmp[i]);
+                try { os.write(data[i]); os.getFD().sync(); } finally { os.close(); }   // que quede aunque se apague el carro
+            }
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) if (f.getName().endsWith(".json")) f.delete();
+            for (int i = 0; i < 2; i++)
+                if (!tmp[i].renameTo(new File(dir, routeFile(ways[i][1].lat, ways[i][1].lon)))) return "No se pudieron guardar las rutas";
+            return null;
+        } catch (Throwable e) {
+            android.util.Log.w("StradaNav", "guardar rutas: " + e);
+            return "No se pudieron guardar las rutas";
+        }
+    }
+
+    /** La ruta guardada hacia ese destino: la del caché o, si no sirve desde aquí, la de casa y trabajo. */
+    private static Route loadCachedRoute(Context c, double lat1, double lon1, double lat2, double lon2) {
+        Route r = loadRoute(new File(c.getCacheDir(), "nav_routes"), lat1, lon1, lat2, lon2);
+        return r != null ? r : loadRoute(savedDir(c), lat1, lon1, lat2, lon2);
+    }
+
+    private static Route loadRoute(File dir, double lat1, double lon1, double lat2, double lon2) {
+        try {
+            File f = new File(dir, routeFile(lat2, lon2));
             if (!f.isFile() || f.length() == 0) return null;
             Route r = routeFromJson(new JSONObject(readUtf8(f)));
             if (r == null) return null;

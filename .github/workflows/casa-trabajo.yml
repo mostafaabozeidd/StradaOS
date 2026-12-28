@@ -5,7 +5,7 @@ name: Casa y trabajo (emulador)
 on:
   workflow_dispatch:
   push:
-    paths: [ 'app/src/main/java/com/stradaos/launcher/Trip*.java', '.github/workflows/casa-trabajo.yml', '.github/scripts/casa_trabajo.py' ]
+    paths: [ 'app/src/main/java/com/stradaos/launcher/Trip*.java', 'app/src/main/java/com/stradaos/launcher/Nav.java', '.github/workflows/casa-trabajo.yml', '.github/scripts/casa_trabajo.py' ]
 
 permissions:
   contents: read

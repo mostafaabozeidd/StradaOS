@@ -533,6 +533,7 @@ public class Main extends Activity {
         odoRunning = false;
         if (odoPending > 0) prefs.edit().putFloat("odo_gps_m", prefs.getFloat("odo_gps_m", 0) + odoPending).apply();
         tripClose();
+        phoneClose();
         h.removeCallbacks(tripRetry);
         Nav.shutdownTts();
         try { LinkServer.stop(); } catch (Throwable ignored) { }
@@ -768,6 +769,7 @@ public class Main extends Activity {
         h.removeCallbacks(ticker);
         h.removeCallbacks(progressTick);
         tripClose();
+        phoneClose();
     }
 
     @Override
@@ -1130,6 +1132,9 @@ public class Main extends Activity {
                     applyThemeNow(); applyAccent(); rebuild();
                 }
                 else if ("nav-buscar".equals(v)) openNavSearch();
+                else if ("celular-lugar".equals(v)) phonePlace();
+                else if ("celular-copia".equals(v)) phoneBackup();
+                else if ("rutas-guardar".equals(v)) tripSaveRoutes();
                 else if ("nav-salir".equals(v)) stopInternalNav();
                 else if (v.startsWith("nav-ir:")) {
                     // nav-ir:lat,lon,nombre — solo para capturas de la revisión
@@ -14529,9 +14534,22 @@ public class Main extends Activity {
                     addStopPill.setText(I18n.t(addStopMode[0] ? "Modo parada activo: elige una parada" : "+ Añadir parada intermedia"));
                 }
             });
+            TextView phonePill = tv("Desde el celular", 12, SOFT, true);
+            phonePill.setGravity(Gravity.CENTER);
+            phonePill.setBackground(round(INNER, 10));
+            phonePill.setPadding((int) (12 * s), (int) (7 * s), (int) (12 * s), (int) (7 * s));
+            phonePill.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                if (dref[0] != null) try { dref[0].dismiss(); } catch (Throwable ignored) { }
+                phonePlace();
+            }});
+            LinearLayout pills = new LinearLayout(this);
+            LinearLayout.LayoutParams ppl = new LinearLayout.LayoutParams(0, -2, 1);
+            ppl.rightMargin = (int) (8 * s);
+            pills.addView(phonePill, ppl);
+            pills.addView(addStopPill, new LinearLayout.LayoutParams(0, -2, 1));
             LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
             alp.bottomMargin = (int) (8 * s);
-            body.addView(addStopPill, alp);
+            body.addView(pills, alp);
         }
 
         LinearLayout quickRow = new LinearLayout(this);
@@ -14708,7 +14726,9 @@ public class Main extends Activity {
         }
     }
 
-    private void openPlaceOptions(final Nav.Place p) {
+    private void openPlaceOptions(final Nav.Place p) { openPlaceOptions(p, p.name); }
+
+    private void openPlaceOptions(final Nav.Place p, String title) {
         final boolean fav = Nav.isFavorite(this, p);
         String[] items = {
             I18n.t("Ir ahora"),
@@ -14718,7 +14738,7 @@ public class Main extends Activity {
             I18n.t("Guardar como Trabajo")
         };
         new TB(this, dlg()).raw()
-            .setTitle(p.name)
+            .setTitle(title)
             .setItems(items, new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int w) {
                     if (w == 0) startInternalNav(p);
@@ -19412,6 +19432,7 @@ public class Main extends Activity {
         LinearLayout pl = section(body, "Lugares");
         tripPlaceRow(pl, Trips.HOME, "Casa");
         tripPlaceRow(pl, Trips.WORK, "Trabajo");
+        tripRoutesRow(pl);
         tripSection(body, Trips.WORK, "Ir al trabajo", "Preguntar al salir de casa");
         tripSection(body, Trips.HOME, "Volver a casa", "Preguntar al salir del trabajo");
         LinearLayout ar = section(body, "Al llegar");
@@ -19428,7 +19449,7 @@ public class Main extends Activity {
 
     private void tripPlaceRow(LinearLayout card, final int place, final String label) {
         final Nav.Place p = Nav.savedPlace(this, tripPlaceKey(place));
-        row(card, label, p == null ? "Toca para guardar dónde estás o buscar la dirección" : null,
+        row(card, label, p == null ? "Toca para guardar dónde estás o buscar la dirección" : tripAway(p),
             p == null ? "Sin configurar" : I18n.t(label).equals(p.name) ? "Guardado" : p.name, new Runnable() { public void run() {
                 String[] items = p == null ? new String[]{"Guardar donde estoy ahora", "Buscar una dirección"}
                     : new String[]{"Guardar donde estoy ahora", "Buscar una dirección", "Borrar"};
@@ -19437,10 +19458,51 @@ public class Main extends Activity {
                     if (w == 2) { Nav.setSavedPlace(Main.this, tripPlaceKey(place), null); toast("Eliminado"); }
                     // solo con el GPS de ahora: la última posición guardada puede ser de otro lado
                     else if (lastFix == 0 || SystemClock.elapsedRealtime() - lastFix > 10000) toast("Esperando señal GPS para guardar ubicación");
-                    else saveCurrentGpsAs(tripPlaceKey(place), label);
+                    else if (saveCurrentGpsAs(tripPlaceKey(place), label)) tripPlaceChanged();
                     showSettings(settingsCat);
                 }}).setNegativeButton("Cancelar", null).show();
             }});
+    }
+
+    /** Qué tan lejos queda un lugar guardado: con un número raro se nota enseguida que quedó mal puesto. */
+    private String tripAway(Nav.Place p) {
+        if (Double.isNaN(wLat) || Double.isNaN(wLon)) return "Sin GPS todavía: aquí sale a qué distancia queda";
+        double m = Trips.dist(wLat, wLon, p.lat, p.lon);
+        if (m <= Trips.RADIUS_M) return "Estás aquí";
+        return I18n.t("A {} de donde estás, en línea recta").replace("{}", Nav.fmtStepDist(m, useMph()));
+    }
+
+    private boolean tripSaving;
+
+    private int tripRoutesState() {
+        return Nav.savedState(this, Nav.savedPlace(this, "nav_home"), Nav.savedPlace(this, "nav_work"));
+    }
+
+    private void tripRoutesRow(LinearLayout card) {
+        int st = tripRoutesState();
+        row(card, "Guardar las rutas para usarlas sin internet",
+            st == Nav.SAVED_OLD ? "Cambió un lugar: guárdalas otra vez" : "La de casa al trabajo y la de vuelta. Hazlo una vez con internet, desde cualquier lugar",
+            tripSaving ? "Guardando…" : st == Nav.SAVED_OK ? "Guardadas" : st == Nav.SAVED_OLD ? "Desactualizadas" : "Sin guardar",
+            new Runnable() { public void run() { tripSaveRoutes(); } });
+    }
+
+    private void tripPlaceChanged() {
+        if (tripRoutesState() == Nav.SAVED_OLD) toast("Cambió un lugar: guarda otra vez las rutas para usarlas sin internet");
+    }
+
+    private void tripSaveRoutes() {
+        if (tripSaving) return;
+        Nav.Place home = Nav.savedPlace(this, "nav_home"), work = Nav.savedPlace(this, "nav_work");
+        if (home == null) { toast("Guarda primero dónde queda tu casa"); return; }
+        if (work == null) { toast("Guarda primero dónde queda tu trabajo"); return; }
+        tripSaving = true;
+        if (settingsView != null) showSettings(settingsCat);
+        Nav.saveBothWays(this, home, work, new Nav.SaveCb() { public void onSaved(String error) {
+            tripSaving = false;
+            if (isFinishing()) return;
+            toast(error == null ? "Rutas guardadas: ya sirven sin internet" : error);
+            if (settingsView != null) showSettings(settingsCat);
+        }});
     }
 
     private void tripSearch(final int place, final String label) {
@@ -19474,6 +19536,7 @@ public class Main extends Activity {
         new TB(this, dlg()).raw().wide().setTitle(I18n.t(label)).setItems(items, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
             Nav.setSavedPlace(Main.this, tripPlaceKey(place), places.get(w));
             toast(place == Trips.HOME ? "Guardado en Casa" : "Guardado en Trabajo");
+            tripPlaceChanged();
             if (settingsView != null) showSettings(settingsCat);
         }}).setNegativeButton(I18n.t("Cancelar"), null).show();
     }
@@ -20154,6 +20217,7 @@ public class Main extends Activity {
         row(bk, "Guardar una copia", "Ajustes, mantenimientos, kilometraje y la foto del vehículo en un archivo, en la pantalla o en una USB. Nada se sube a internet",
             lastBk > 0 ? I18n.sdf("d MMM, HH:mm").format(new Date(lastBk)) : null, new Runnable() { public void run() { backupSave(); } });
         row(bk, "Restaurar una copia", "Recupera todo después de restablecer la pantalla, o pásalo a otra pantalla", null, new Runnable() { public void run() { backupRestore(); } });
+        row(bk, "Desde el celular", "Descarga la copia al celular o devuélvela a la pantalla, por el Wi-Fi", null, new Runnable() { public void run() { phoneBackup(); } });
         toggle(bk, "Copia automática", Canal.PLAY && Store.saf() ? "Cada vez que cambias algo se actualiza una copia en la carpeta Download/StradaOS" : "Cada vez que cambias algo se actualiza una copia en la pantalla y en la USB que esté conectada", prefs.getBoolean("backup_auto", false), new IntCb() { public void on(int i) {
             prefs.edit().putBoolean("backup_auto", i == 1).apply();
             if (i == 1) { h.removeCallbacks(autoBackup); h.postDelayed(autoBackup, 500); }
@@ -21003,6 +21067,120 @@ public class Main extends Activity {
             })
             .setNegativeButton("Cerrar", null)
             .show();
+    }
+
+    // ───────────────────────── una página para el celular (PhonePage) ─────────────────────────
+
+    private PhonePage phonePage;
+    private android.app.AlertDialog phoneDlg;
+
+    private void phoneClose() {
+        if (phonePage != null) phonePage.stop();
+        phonePage = null;
+        android.app.AlertDialog d = phoneDlg;
+        phoneDlg = null;
+        if (d != null) try { d.dismiss(); } catch (Throwable ignored) { }
+    }
+
+    /** El celular terminó: se quita el código y sigue lo que haya que preguntar en la pantalla. */
+    private Runnable phoneThen(final PhonePage page, final Runnable next) {
+        return new Runnable() { public void run() { h.post(new Runnable() { public void run() {
+            if (phonePage != page || isFinishing()) return;   // ya se cerró
+            phoneClose();
+            next.run();
+        }}); }};
+    }
+
+    private void phoneShow(String title, String msg, PhonePage page) {
+        phoneClose();
+        List<String> ips = PhonePage.ips();
+        if (ips.isEmpty()) {
+            new TB(this, dlg()).setTitle(title)
+                .setMessage("La pantalla no está en ninguna red. Conéctala al Wi-Fi del celular (zona Wi-Fi) y vuelve a intentar.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        try { page.start(); }
+        catch (Throwable e) { Guard.log("Página del celular: " + e); toast("No se pudo abrir la página para el celular"); return; }
+        phonePage = page;
+        LinearLayout box = new LinearLayout(this);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        int pad = (int) (20 * s);
+        box.setPadding(pad, pad, pad, (int) (6 * s));
+        ImageView qr = new ImageView(this);
+        qr.setImageBitmap(qrBitmap(page.url(ips.get(0)), (int) (210 * s)));
+        box.addView(qr, new LinearLayout.LayoutParams((int) (210 * s), (int) (210 * s)));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding((int) (20 * s), 0, 0, 0);
+        TextView m = tv(msg, 14, SOFT, false);
+        m.setSingleLine(false);
+        col.addView(m);
+        TextView hint = tv("El celular debe estar en el mismo Wi-Fi, o la pantalla en la zona Wi-Fi del celular. No lo uses en un Wi-Fi público. Si no abre con la cámara, entra a:", 12, MUTED, false);
+        hint.setSingleLine(false);
+        hint.setPadding(0, (int) (12 * s), 0, (int) (4 * s));
+        col.addView(hint);
+        for (int i = 0; i < ips.size() && i < 3; i++) {
+            TextView link = tv("", 13, RED, true);
+            link.setText(page.url(ips.get(i)).substring(7));
+            link.setSingleLine(false);
+            col.addView(link);
+        }
+        box.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+        final android.app.AlertDialog d = new TB(this, dlg()).wide().setTitle(title).setView(box).setNegativeButton("Cerrar", null).show();
+        phoneDlg = d;
+        d.setOnDismissListener(new DialogInterface.OnDismissListener() { public void onDismiss(DialogInterface x) { if (phoneDlg == d) phoneClose(); } });
+    }
+
+    /** Mandar un lugar desde el celular: la pantalla lo muestra y pregunta qué hacer con él. */
+    private void phonePlace() {
+        final PhonePage[] page = new PhonePage[1];
+        page[0] = new PhonePage(new PhonePage.Host() {
+            public String html() { return page[0].placePage(); }
+            public byte[] file() { return null; }
+            public String fileName() { return null; }
+            public PhonePage.Reply post(String what, byte[] body) {
+                String text = "";
+                try { text = new String(body, 0, Math.min(body.length, 8192), "UTF-8"); } catch (Throwable ignored) { }
+                PlaceLink l = null;
+                try { Net.init(Main.this); l = PlaceLink.resolve(text); }
+                catch (Throwable e) { android.util.Log.w("StradaNav", "enlace del celular: " + e); l = PlaceLink.read(text); }
+                if (l == null) return new PhonePage.Reply(false, I18n.t("Pega primero el enlace del lugar"), null);
+                if (l.exact()) {
+                    final Nav.Place p = Nav.pointPlace(l.lat, l.lon);
+                    if (l.name.length() > 0) { p.sub = p.name; p.name = l.name; }
+                    return new PhonePage.Reply(true, I18n.t("Listo: sigue en la pantalla"), phoneThen(page[0], new Runnable() { public void run() {
+                        String far = Double.isNaN(wLat) || Double.isNaN(wLon) ? "" : "  ·  " + Nav.fmtStepDist(Trips.dist(wLat, wLon, p.lat, p.lon), useMph());
+                        openPlaceOptions(p, p.name + far);
+                    }}));
+                }
+                if (l.name.length() > 0) {
+                    final String q = l.name;
+                    return new PhonePage.Reply(true, I18n.t("Buscando el lugar: sigue en la pantalla"), phoneThen(page[0], new Runnable() { public void run() { searchNav(q, false, false); } }));
+                }
+                return new PhonePage.Reply(false, I18n.t("No se pudo abrir ese enlace. Revisa el internet o escribe el nombre del lugar"), null);
+            }
+        });
+        phoneShow("Mandar un lugar desde el celular", "Escanea el código con la cámara del celular y pega el enlace del lugar.", page[0]);
+    }
+
+    /** Bajar la copia de seguridad al celular o devolverla. */
+    private void phoneBackup() {
+        final PhonePage[] page = new PhonePage[1];
+        page[0] = new PhonePage(new PhonePage.Host() {
+            public String html() { return page[0].backupPage(); }
+            public byte[] file() throws Exception { return Backup.build(Main.this).getBytes("UTF-8"); }
+            public String fileName() { return Backup.name(); }
+            public PhonePage.Reply post(String what, byte[] body) {
+                String json = null;
+                try { json = new String(body, "UTF-8"); } catch (Throwable ignored) { }
+                if (json == null || Backup.peek(json) == null)
+                    return new PhonePage.Reply(false, I18n.t("Este archivo no es una copia de seguridad de StradaOS"), null);
+                final String j = json;
+                return new PhonePage.Reply(true, I18n.t("Listo: confirma en la pantalla"), phoneThen(page[0], new Runnable() { public void run() { confirmRestore(j); } }));
+            }
+        });
+        phoneShow("Copia de seguridad en el celular", "Escanea el código con la cámara del celular para descargar la copia o devolverla.", page[0]);
     }
 
     private static Bitmap qrBitmap(String text, int size) {

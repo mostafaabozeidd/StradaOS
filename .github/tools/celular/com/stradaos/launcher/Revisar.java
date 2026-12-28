@@ -1,0 +1,76 @@
+package com.stradaos.launcher;
+
+import java.io.File;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.List;
+
+/** Con el mapa de Egipto de verdad: búsqueda en árabe, motivos de no tener ruta, y enlaces de Google Maps en vivo. */
+public class Revisar {
+    static int bad;
+
+    static void check(boolean ok, String what) {
+        System.out.println((ok ? "OK    " : "FALLA ") + what);
+        if (!ok) bad++;
+    }
+
+    static void route(OfflineMap m, String what, double la1, double lo1, double la2, double lo2, int want) {
+        int[] why = new int[1];
+        long t = System.currentTimeMillis();
+        OfflineMap.RawRoute r = m.routeOffline(la1, lo1, la2, lo2, false, false, why);
+        check(why[0] == want && (r != null) == (want == 0), what + ": " + (r == null ? "sin ruta" : Math.round(r.totalDistM / 1000) + " km")
+            + ", motivo " + why[0] + ", " + (System.currentTimeMillis() - t) + " ms");
+    }
+
+    static void search(OfflineMap m, String a, String b) {
+        List<OfflineMap.SearchHit> x = m.searchOffline(a, null, 30.0444, 31.2357, 10), y = m.searchOffline(b, null, 30.0444, 31.2357, 10);
+        StringBuilder l = new StringBuilder();
+        for (OfflineMap.SearchHit h : y) l.append(h.name).append(" | ");
+        check(!x.isEmpty() && !y.isEmpty(), a + " (" + x.size() + ") y " + b + " (" + y.size() + "): " + l);
+    }
+
+    public static void main(String[] a) throws Exception {
+        OfflineMap m = OfflineMap.open(new File(a[0]));
+        System.out.println(m.describe());
+        search(m, "القاهرة", "القاهره");
+        search(m, "مدرسة", "مدرسه");
+        search(m, "مستشفى", "مستشفي");
+        route(m, "El Cairo, cerca", 30.0444, 31.2357, 30.0626, 31.2470, 0);
+        route(m, "fuera del mapa", 30.0444, 31.2357, 45, 10, OfflineMap.WHY_END_OUT);
+        route(m, "desde fuera", 45, 10, 30.0444, 31.2357, OfflineMap.WHY_START_OUT);
+        route(m, "Alejandría", 30.0444, 31.2357, 31.2001, 29.9187, OfflineMap.WHY_FAR);
+        route(m, "desierto sin calles", 27.0, 27.0, 27.1, 27.1, OfflineMap.WHY_END_ROAD);
+        // solo informa: aquí el computador es mucho más rápido que una pantalla de carro
+        int[] why = new int[1];
+        long t = System.currentTimeMillis();
+        OfflineMap.RawRoute r = m.routeOffline(30.0444, 31.2357, 30.0074, 31.4913, false, false, why);
+        System.out.println("INFO  Tahrir a Nuevo Cairo: " + (r == null ? "motivo " + why[0] : Math.round(r.totalDistM / 1000) + " km") + ", " + (System.currentTimeMillis() - t) + " ms");
+
+        // Google: solo informa, depende de lo que conteste hoy
+        for (String u : new String[]{
+            "https://www.google.com/maps/search/?api=1&query=Cairo+Tower",
+            "https://maps.google.com/?q=Cairo+Tower,+Zamalek",
+            "https://www.google.com/maps/place/Cairo+Tower/",
+            "https://maps.google.com/?cid=10281119596374313554",
+            "https://maps.app.goo.gl/noexiste123"}) {
+            try {
+                PlaceLink p = PlaceLink.resolve(u);
+                System.out.println("INFO  " + u + " => " + p.lat + "," + p.lon + " [" + p.name + "]");
+            } catch (Throwable e) { System.out.println("INFO  " + u + " => " + e); }
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setRequestProperty("User-Agent", "StradaOS (Android head unit launcher; offline maps)");
+                int code = c.getResponseCode();
+                System.out.println("      HTTP " + code + " " + c.getHeaderField("Location"));
+                if (code == 200) {
+                    java.util.Scanner s = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A");
+                    String b = s.hasNext() ? s.next() : "";
+                    java.util.regex.Matcher k = java.util.regex.Pattern.compile(".{60}(?:!3d|APP_INITIALIZATION_STATE=|center=|\\[null,null,)-?[\\d\\[].{90}", java.util.regex.Pattern.DOTALL).matcher(b);
+                    for (int i = 0; i < 6 && k.find(); i++) System.out.println("      · " + k.group().replace('\n', ' '));
+                }
+            } catch (Throwable e) { System.out.println("      " + e); }
+        }
+        System.exit(bad == 0 ? 0 : 1);
+    }
+}

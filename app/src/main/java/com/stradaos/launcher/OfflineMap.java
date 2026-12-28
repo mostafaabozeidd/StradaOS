@@ -1182,6 +1182,9 @@ public class OfflineMap {
         StringBuilder sb = new StringBuilder(norm.length());
         for (int i = 0; i < norm.length(); i++) {
             char ch = norm.charAt(i);
+            // en árabe mucha gente escribe ه por ة y ي por ى: para buscar son la misma letra
+            if (ch == '\u0629') ch = '\u0647';
+            else if (ch == '\u0649') ch = '\u064A';
             if (Character.getType(ch) != Character.NON_SPACING_MARK) sb.append(Character.toLowerCase(ch));
         }
         return sb.toString().trim();
@@ -1742,9 +1745,20 @@ public class OfflineMap {
         return routeOffline(la1, lo1, la2, lo2, false, false);
     }
 
+    /** Por qué no hubo ruta sin conexión. */
+    static final int WHY_START_OUT = 1, WHY_END_OUT = 2, WHY_FAR = 3, WHY_START_ROAD = 4, WHY_END_ROAD = 5, WHY_SLOW = 6, WHY_NO_WAY = 7;
+
     RawRoute routeOffline(double la1, double lo1, double la2, double lo2, boolean avoidTolls, boolean avoidHighways) {
-        if (subs == null || subs.length == 0 || !contains(la1, lo1) || !contains(la2, lo2)) return null;
-        if (distM(la1, lo1, la2, lo2) > 65000) return null;
+        return routeOffline(la1, lo1, la2, lo2, avoidTolls, avoidHighways, new int[1]);
+    }
+
+    /** why[0] queda con el motivo (WHY_…) si no hay ruta; 0 si falló por otra cosa. */
+    RawRoute routeOffline(double la1, double lo1, double la2, double lo2, boolean avoidTolls, boolean avoidHighways, int[] why) {
+        why[0] = 0;
+        if (subs == null || subs.length == 0) return null;
+        if (!contains(la1, lo1)) { why[0] = WHY_START_OUT; return null; }
+        if (!contains(la2, lo2)) { why[0] = WHY_END_OUT; return null; }
+        if (distM(la1, lo1, la2, lo2) > 65000) { why[0] = WHY_FAR; return null; }
         Sub detail = subs[zMax];
         if (detail == null) return null;
         try {
@@ -1759,7 +1773,10 @@ public class OfflineMap {
 
             HashMap<Integer, Double> starts = topCandidates(g, la1, lo1, 6);
             HashMap<Integer, Double> goals = topCandidates(g, la2, lo2, 6);
-            if (starts.isEmpty() || goals.isEmpty()) return null;
+            if (starts.isEmpty() || goals.isEmpty()) {
+                why[0] = goals.isEmpty() ? WHY_END_ROAD : WHY_START_ROAD;
+                return null;
+            }
 
             float[] gCost = new float[Math.max(8192, g.nNodes * 2)];
             Arrays.fill(gCost, Float.MAX_VALUE);
@@ -1811,7 +1828,7 @@ public class OfflineMap {
                     }
                 }
             }
-            if (reached < 0) return null;
+            if (reached < 0) { why[0] = pq.isEmpty() ? WHY_NO_WAY : WHY_SLOW; return null; }
 
             ArrayList<REdge> rev = new ArrayList<REdge>();
             int cur = reached;

@@ -2608,3 +2608,47 @@ Si parqueas a menos de 200 m y llevas 2 minutos quieto. Más cerca, la ruta se c
 ¿Vas a casa?	Going home?
 La ruta empieza sola si no eliges	Route starts by itself if you don't choose
 Todavía no hay ruta; lo intento otra vez en unos segundos	No route yet; trying again in a few seconds
+Estás fuera del mapa sin conexión	You are outside the offline map
+Ese lugar está fuera del mapa sin conexión	That place is outside the offline map
+Sin internet solo hay rutas de hasta 65 km en línea recta	Without internet, routes only reach up to 65 km in a straight line
+No hay una calle cerca de ti en el mapa sin conexión	There is no road near you on the offline map
+No hay una calle cerca de ese lugar en el mapa sin conexión	There is no road near that place on the offline map
+Sin internet, la ruta tardó demasiado en calcularse	Without internet, the route took too long to calculate
+El mapa sin conexión no tiene un camino hasta ese lugar	The offline map has no way to reach that place
+Hace falta internet para guardar las rutas	Internet is needed to save the routes
+No se pudieron guardar las rutas	Couldn't save the routes
+Sin GPS todavía: aquí sale a qué distancia queda	No GPS yet: its distance will show here
+Estás aquí	You are here
+A {} de donde estás, en línea recta	{} from where you are, in a straight line
+Guardar las rutas para usarlas sin internet	Save routes for offline
+Cambió un lugar: guárdalas otra vez	A place changed: save them again
+La de casa al trabajo y la de vuelta. Hazlo una vez con internet, desde cualquier lugar	Home to work and back. Do it once with internet, from anywhere
+Guardando…	Saving…
+Guardadas	Saved
+Desactualizadas	Out of date
+Sin guardar	Not saved
+Cambió un lugar: guarda otra vez las rutas para usarlas sin internet	A place changed: save the offline routes again
+Rutas guardadas: ya sirven sin internet	Routes saved: they now work without internet
+Desde el celular	From phone
+Descarga la copia al celular o devuélvela a la pantalla, por el Wi-Fi	Download the backup to your phone or put it back on the screen, over Wi-Fi
+La pantalla no está en ninguna red. Conéctala al Wi-Fi del celular (zona Wi-Fi) y vuelve a intentar.	The screen isn't on any network. Connect it to your phone's Wi-Fi hotspot and try again.
+No se pudo abrir la página para el celular	Couldn't open the page for the phone
+El celular debe estar en el mismo Wi-Fi, o la pantalla en la zona Wi-Fi del celular. No lo uses en un Wi-Fi público. Si no abre con la cámara, entra a:	The phone must be on the same Wi-Fi, or the screen on the phone's hotspot. Don't use it on public Wi-Fi. If the camera doesn't open it, go to:
+Mandar un lugar desde el celular	Send a place from your phone
+Escanea el código con la cámara del celular y pega el enlace del lugar.	Scan the code with your phone's camera and paste the place's link.
+Copia de seguridad en el celular	Backup on your phone
+Escanea el código con la cámara del celular para descargar la copia o devolverla.	Scan the code with your phone's camera to download the backup or put it back.
+Pega primero el enlace del lugar	Paste the place's link first
+Listo: sigue en la pantalla	Done: continue on the screen
+Buscando el lugar: sigue en la pantalla	Searching for the place: continue on the screen
+No se pudo abrir ese enlace. Revisa el internet o escribe el nombre del lugar	Couldn't open that link. Check the internet or type the place's name
+Listo: confirma en la pantalla	Done: confirm on the screen
+Enviando…	Sending…
+No se pudo enviar. Revisa que el código QR siga en la pantalla	Couldn't send it. Check that the QR code is still on the screen
+Mandar un lugar a la pantalla	Send a place to the screen
+En Google Maps abre el lugar, toca «Compartir», copia el enlace y pégalo aquí. También sirve un nombre o unas coordenadas.	In Google Maps open the place, tap “Share”, copy the link and paste it here. A name or coordinates also work.
+Mandar a la pantalla	Send to the screen
+Guarda en el celular los ajustes de la pantalla. El archivo dice dónde quedan tu casa y tu trabajo: no lo compartas.	Keep the screen's settings on your phone. The file says where your home and work are: don't share it.
+Descargar la copia	Download the backup
+Para recuperar los ajustes, elige el archivo que descargaste. La pantalla pregunta antes de cambiar nada.	To get the settings back, choose the file you downloaded. The screen asks before changing anything.
+Elegir la copia y mandarla	Choose the backup and send it

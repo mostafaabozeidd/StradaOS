@@ -2604,3 +2604,47 @@ Si parqueas a menos de 200 m y llevas 2 minutos quieto. Más cerca, la ruta se c
 ¿Vas a casa?	ذاهب إلى البيت؟
 La ruta empieza sola si no eliges	يبدأ المسار تلقائيًا إذا لم تختر
 Todavía no hay ruta; lo intento otra vez en unos segundos	لا يوجد مسار بعد؛ سأحاول مرة أخرى خلال ثوانٍ
+Estás fuera del mapa sin conexión	أنت خارج الخريطة غير المتصلة
+Ese lugar está fuera del mapa sin conexión	هذا المكان خارج الخريطة غير المتصلة
+Sin internet solo hay rutas de hasta 65 km en línea recta	بدون إنترنت، المسارات متاحة حتى 65 كم فقط في خط مستقيم
+No hay una calle cerca de ti en el mapa sin conexión	لا يوجد شارع قريب منك على الخريطة غير المتصلة
+No hay una calle cerca de ese lugar en el mapa sin conexión	لا يوجد شارع قريب من هذا المكان على الخريطة غير المتصلة
+Sin internet, la ruta tardó demasiado en calcularse	بدون إنترنت، استغرق حساب المسار وقتًا طويلًا
+El mapa sin conexión no tiene un camino hasta ese lugar	لا يوجد طريق إلى هذا المكان على الخريطة غير المتصلة
+Hace falta internet para guardar las rutas	يلزم الإنترنت لحفظ المسارات
+No se pudieron guardar las rutas	تعذر حفظ المسارات
+Sin GPS todavía: aquí sale a qué distancia queda	لا يوجد GPS بعد: ستظهر المسافة هنا
+Estás aquí	أنت هنا
+A {} de donde estás, en línea recta	على بُعد {} منك في خط مستقيم
+Guardar las rutas para usarlas sin internet	حفظ المسارات للاستخدام بدون إنترنت
+Cambió un lugar: guárdalas otra vez	تغيّر أحد المكانين: احفظها مرة أخرى
+La de casa al trabajo y la de vuelta. Hazlo una vez con internet, desde cualquier lugar	من المنزل إلى العمل والعودة. افعل ذلك مرة واحدة مع الإنترنت، من أي مكان
+Guardando…	جارٍ الحفظ…
+Guardadas	محفوظة
+Desactualizadas	قديمة
+Sin guardar	غير محفوظة
+Cambió un lugar: guarda otra vez las rutas para usarlas sin internet	تغيّر أحد المكانين: احفظ المسارات مرة أخرى للاستخدام بدون إنترنت
+Rutas guardadas: ya sirven sin internet	تم حفظ المسارات: تعمل الآن بدون إنترنت
+Desde el celular	من الهاتف
+Descarga la copia al celular o devuélvela a la pantalla, por el Wi-Fi	نزّل النسخة على هاتفك أو أعدها إلى الشاشة عبر Wi-Fi
+La pantalla no está en ninguna red. Conéctala al Wi-Fi del celular (zona Wi-Fi) y vuelve a intentar.	الشاشة غير متصلة بأي شبكة. وصّلها بنقطة اتصال الهاتف وحاول مرة أخرى.
+No se pudo abrir la página para el celular	تعذر فتح الصفحة للهاتف
+El celular debe estar en el mismo Wi-Fi, o la pantalla en la zona Wi-Fi del celular. No lo uses en un Wi-Fi público. Si no abre con la cámara, entra a:	يجب أن يكون الهاتف على نفس شبكة Wi-Fi، أو الشاشة على نقطة اتصال الهاتف. لا تستخدمها على شبكة عامة. إذا لم تفتحها الكاميرا، ادخل إلى:
+Mandar un lugar desde el celular	إرسال مكان من الهاتف
+Escanea el código con la cámara del celular y pega el enlace del lugar.	امسح الرمز بكاميرا الهاتف والصق رابط المكان.
+Copia de seguridad en el celular	النسخة الاحتياطية على الهاتف
+Escanea el código con la cámara del celular para descargar la copia o devolverla.	امسح الرمز بكاميرا الهاتف لتنزيل النسخة أو إعادتها.
+Pega primero el enlace del lugar	الصق رابط المكان أولًا
+Listo: sigue en la pantalla	تم: تابع على الشاشة
+Buscando el lugar: sigue en la pantalla	جارٍ البحث عن المكان: تابع على الشاشة
+No se pudo abrir ese enlace. Revisa el internet o escribe el nombre del lugar	تعذر فتح هذا الرابط. تحقق من الإنترنت أو اكتب اسم المكان
+Listo: confirma en la pantalla	تم: أكّد على الشاشة
+Enviando…	جارٍ الإرسال…
+No se pudo enviar. Revisa que el código QR siga en la pantalla	تعذر الإرسال. تأكد أن رمز QR ما زال ظاهرًا على الشاشة
+Mandar un lugar a la pantalla	إرسال مكان إلى الشاشة
+En Google Maps abre el lugar, toca «Compartir», copia el enlace y pégalo aquí. También sirve un nombre o unas coordenadas.	في خرائط Google افتح المكان واضغط «مشاركة» وانسخ الرابط والصقه هنا. يمكنك أيضًا كتابة اسم أو إحداثيات.
+Mandar a la pantalla	إرسال إلى الشاشة
+Guarda en el celular los ajustes de la pantalla. El archivo dice dónde quedan tu casa y tu trabajo: no lo compartas.	احفظ إعدادات الشاشة على هاتفك. الملف يوضح مكان منزلك وعملك: لا تشاركه.
+Descargar la copia	تنزيل النسخة
+Para recuperar los ajustes, elige el archivo que descargaste. La pantalla pregunta antes de cambiar nada.	لاستعادة الإعدادات، اختر الملف الذي نزّلته. ستسألك الشاشة قبل تغيير أي شيء.
+Elegir la copia y mandarla	اختيار النسخة وإرسالها
