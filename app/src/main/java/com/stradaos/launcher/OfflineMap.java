@@ -1518,8 +1518,15 @@ public class OfflineMap {
         final HashMap<Long, ArrayList<BEp>> epBuckets = new HashMap<Long, ArrayList<BEp>>();
         final HashMap<Long, ArrayList<BSeg>> segBuckets = new HashMap<Long, ArrayList<BSeg>>();
 
-        CorridorGraph(Sub s, int r0, int r1, int c0, int c1) {
+        /** Solo las vías principales lejos de los dos extremos {lat1, lon1, lat2, lon2}; null = todas las calles. */
+        final double[] ends;
+        final int maxBlocks, maxNodes;
+
+        CorridorGraph(Sub s, int r0, int r1, int c0, int c1, double[] ends) {
             sub = s;
+            this.ends = ends;
+            maxBlocks = ends != null ? 600 : 120;
+            maxNodes = ends != null ? 200000 : 85000;
             minRow = Math.max(0, r0); maxRow = Math.min((int) s.h - 1, r1);
             minCol = Math.max(0, c0); maxCol = Math.min((int) s.w - 1, c1);
         }
@@ -1567,7 +1574,7 @@ public class OfflineMap {
             int row = (int) (tileY(la, sub.base) - sub.top);
             for (int r = row - padBlocks; r <= row + padBlocks; r++) {
                 for (int c = col - padBlocks; c <= col + padBlocks; c++) {
-                    if (blocksLoaded >= 120 || nNodes >= 85000) { full = true; return; }
+                    if (blocksLoaded >= maxBlocks || nNodes >= maxNodes) { full = true; return; }
                     loadBlock(r, c);
                 }
             }
@@ -1584,6 +1591,8 @@ public class OfflineMap {
             double tLat = tileLat(sub.top + row, sub.base), bLat = tileLat(sub.top + row + 1, sub.base);
             double tLon = (double) (sub.left + col) / (1L << sub.base) * 360 - 180;
             double rLon = (double) (sub.left + col + 1) / (1L << sub.base) * 360 - 180;
+            double mLa = (tLat + bLat) / 2, mLo = (tLon + rLon) / 2;
+            boolean mainOnly = ends != null && distM(mLa, mLo, ends[0], ends[1]) > ALL_ROADS_M && distM(mLa, mLo, ends[2], ends[3]) > ALL_ROADS_M;
             Buf blk = new Buf(data);
             if (debug) blk.str(32);
             int rows = sub.zMax - sub.zMin + 1;
@@ -1631,7 +1640,7 @@ public class OfflineMap {
                     }
                 }
                 int rank = roadRank(hw);
-                if (rank < 0 || blocked) { blk.p = end; continue; }
+                if (rank < 0 || blocked || mainOnly && rank < MAIN_RANK) { blk.p = end; continue; }
                 final byte edgeFlags = (byte) ((toll ? FLAG_TOLL : 0) | (rank >= 9 ? FLAG_MOTORWAY : 0));
                 int fb = blk.byte8();
                 String nm = (fb & 0x80) != 0 ? local(blk.str()) : "";
@@ -1754,8 +1763,30 @@ public class OfflineMap {
         return routeOffline(la1, lo1, la2, lo2, avoidTolls, avoidHighways, new int[1]);
     }
 
-    /** why[0] queda con el motivo (WHY_…) si no hay ruta; 0 si falló por otra cosa. */
+    /** Hasta esta distancia de la salida y de la llegada se usan todas las calles; en medio, de secundaria para arriba. */
+    private static final double ALL_ROADS_M = 3000;
+    private static final int MAIN_RANK = 6;
+    private static final long ROUTE_MS = 8000;
+
+    /**
+     * why[0] queda con el motivo (WHY_…) si no hay ruta; 0 si falló por otra cosa.
+     *
+     * Con todas las calles, en el centro de El Cairo la memoria se llenaba a los 5 km y no había ruta. Por eso primero se
+     * busca con las vías principales en medio (llega a más de 60 km con poca memoria de más) y solo si así no hay camino, con
+     * todas las calles.
+     */
     RawRoute routeOffline(double la1, double lo1, double la2, double lo2, boolean avoidTolls, boolean avoidHighways, int[] why) {
+        long deadline = System.currentTimeMillis() + ROUTE_MS;
+        RawRoute r = routeTry(la1, lo1, la2, lo2, avoidTolls, avoidHighways, true, deadline, why);
+        if (r != null || why[0] != 0 && why[0] < WHY_BIG || System.currentTimeMillis() >= deadline) return r;
+        int first = why[0];
+        r = routeTry(la1, lo1, la2, lo2, avoidTolls, avoidHighways, false, deadline, why);
+        if (r == null && first == WHY_BIG) why[0] = WHY_BIG;
+        return r;
+    }
+
+    private RawRoute routeTry(double la1, double lo1, double la2, double lo2, boolean avoidTolls, boolean avoidHighways,
+                              boolean mainRoads, long deadline, int[] why) {
         why[0] = 0;
         if (subs == null || subs.length == 0) return null;
         if (!contains(la1, lo1)) { why[0] = WHY_START_OUT; return null; }
@@ -1769,7 +1800,7 @@ public class OfflineMap {
             int c1 = (int) (tileX(Math.max(lo1, lo2) + pad, detail.base) - detail.left);
             int r0 = (int) (tileY(Math.max(la1, la2) + pad, detail.base) - detail.top);
             int r1 = (int) (tileY(Math.min(la1, la2) - pad, detail.base) - detail.top);
-            CorridorGraph g = new CorridorGraph(detail, r0, r1, c0, c1);
+            CorridorGraph g = new CorridorGraph(detail, r0, r1, c0, c1, mainRoads ? new double[]{la1, lo1, la2, lo2} : null);
             g.ensureAround(la1, lo1, 1);
             g.ensureAround(la2, lo2, 1);
 
@@ -1796,9 +1827,9 @@ public class OfflineMap {
                 pq.add(new double[]{ic + distM(g.latArr[sid], g.lonArr[sid], la2, lo2) / 27.0, ic, sid});
             }
 
-            long deadline = System.currentTimeMillis() + 3500L;
+            int maxExp = mainRoads ? 200000 : 75000;
             int reached = -1, exp = 0;
-            while (!pq.isEmpty() && exp < 75000 && System.currentTimeMillis() < deadline) {
+            while (!pq.isEmpty() && exp < maxExp && System.currentTimeMillis() < deadline) {
                 double[] cur = pq.poll();
                 int u = (int) cur[2];
                 float ug = (float) cur[1];

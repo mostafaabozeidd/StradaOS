@@ -40,13 +40,21 @@ public class Revisar {
         route(m, "desde fuera", 45, 10, 30.0444, 31.2357, OfflineMap.WHY_START_OUT);
         route(m, "Alejandría", 30.0444, 31.2357, 31.2001, 29.9187, OfflineMap.WHY_FAR);
         route(m, "desierto sin calles", 27.0, 27.0, 27.1, 27.1, OfflineMap.WHY_END_ROAD);
-        // solo informa: aquí el computador es mucho más rápido que una pantalla de carro
-        double[][] to = {{30.0561, 31.3300}, {30.0131, 31.2089}, {30.0870, 31.3200}, {29.9600, 31.2570}, {30.1219, 31.4056}, {30.0074, 31.4913}, {29.9668, 30.9500}, {29.8500, 31.3340}};
+        // recorridos por El Cairo, de ida y de vuelta, con poca memoria (-Xmx): antes solo salían los de 5 km
+        double[][] to = {{30.0561, 31.3300}, {30.0131, 31.2089}, {30.0870, 31.3200}, {30.0074, 31.4913}, {29.8500, 31.3340}, {29.9668, 30.9500},
+            {30.2280, 31.4790}, {30.4660, 31.1850}, {30.2960, 31.7420}, {30.1219, 31.4056}};
         for (double[] d : to) {
+            route(m, "Tahrir a " + d[0] + "," + d[1], 30.0444, 31.2357, d[0], d[1], 0);
+            route(m, "vuelta de " + d[0] + "," + d[1], d[0], d[1], 30.0444, 31.2357, 0);
+        }
+        // pueblos y otras ciudades: caminos secundarios escasos
+        double[][] far = {{31.2001, 29.9187, 31.0409, 30.4700}, {25.6872, 32.6396, 26.1642, 32.7267}, {27.1809, 31.1837, 26.5569, 31.6948},
+            {29.3084, 30.8428, 29.0744, 31.0979}, {31.0409, 31.3785, 31.4165, 31.8133}, {28.5091, 34.5136, 27.9158, 34.3300}};
+        for (double[] d : far) {
             int[] why = new int[1];
             long t = System.currentTimeMillis();
-            OfflineMap.RawRoute r = m.routeOffline(30.0444, 31.2357, d[0], d[1], false, false, why);
-            System.out.println("INFO  desde Tahrir, " + Math.round(Trips.dist(30.0444, 31.2357, d[0], d[1]) / 1000) + " km en línea recta: "
+            OfflineMap.RawRoute r = m.routeOffline(d[0], d[1], d[2], d[3], false, false, why);
+            System.out.println("INFO  " + d[0] + "," + d[1] + " a " + d[2] + "," + d[3] + " (" + Math.round(Trips.dist(d[0], d[1], d[2], d[3]) / 1000) + " km en línea recta): "
                 + (r == null ? "motivo " + why[0] : Math.round(r.totalDistM / 1000) + " km") + ", " + (System.currentTimeMillis() - t) + " ms");
         }
 

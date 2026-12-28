@@ -93,4 +93,4 @@ jobs:
           echo 'package com.stradaos.launcher; final class TrialKey { static final String K = ""; }' > gen/TrialKey.java
           echo 'package com.stradaos.launcher; final class R { static class drawable { static int ic_launcher; } static class id { static int title, content; } }' > gen/R.java
           javac -nowarn -encoding UTF-8 -cp android.jar -d cls gen/*.java $(find app/src/main/java app/src/github/java app/src/legacy/java app/src/hiddenapi/java .github/tools/celular -name '*.java')
-          java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp cls:android.jar com.stradaos.launcher.Revisar egypt.map
+          java -Xmx96m -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp cls:android.jar com.stradaos.launcher.Revisar egypt.map
