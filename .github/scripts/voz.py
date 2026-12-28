@@ -259,16 +259,12 @@ check(M == [], "Silencio: no dice nada")
 
 # 3. Ajustes y los temas, con las opciones abiertas
 hook("voz:1", 2)
-for i in range(2, 6):
-    hook(f"ajustes:{i}", 4)
-    if find(text="Preferred navigation app") or "Navigation" in [n[0] for n in nodes()]:
-        for _ in range(4):
-            if find(text="Navigation voice"):
-                break
-            sh("input swipe 640 500 640 250 600"); time.sleep(2)
-        if find(text="Navigation voice"):
-            shot("ajustes")
-            break
+hook("ajustes:7", 5)
+for _ in range(6):
+    if find(text="Navigation voice"):
+        break
+    sh("input swipe 640 500 640 250 600"); time.sleep(2)
+shot("ajustes")
 check(find(text="Navigation voice") is not None, "la opción está en los ajustes")
 sh(f"am force-stop {PKG}")
 sh(f"am start -n {ACT}")
