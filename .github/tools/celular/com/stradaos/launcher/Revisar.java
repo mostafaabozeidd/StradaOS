@@ -41,10 +41,14 @@ public class Revisar {
         route(m, "Alejandría", 30.0444, 31.2357, 31.2001, 29.9187, OfflineMap.WHY_FAR);
         route(m, "desierto sin calles", 27.0, 27.0, 27.1, 27.1, OfflineMap.WHY_END_ROAD);
         // solo informa: aquí el computador es mucho más rápido que una pantalla de carro
-        int[] why = new int[1];
-        long t = System.currentTimeMillis();
-        OfflineMap.RawRoute r = m.routeOffline(30.0444, 31.2357, 30.0074, 31.4913, false, false, why);
-        System.out.println("INFO  Tahrir a Nuevo Cairo: " + (r == null ? "motivo " + why[0] : Math.round(r.totalDistM / 1000) + " km") + ", " + (System.currentTimeMillis() - t) + " ms");
+        double[][] to = {{30.0561, 31.3300}, {30.0131, 31.2089}, {30.0870, 31.3200}, {29.9600, 31.2570}, {30.1219, 31.4056}, {30.0074, 31.4913}, {29.9668, 30.9500}, {29.8500, 31.3340}};
+        for (double[] d : to) {
+            int[] why = new int[1];
+            long t = System.currentTimeMillis();
+            OfflineMap.RawRoute r = m.routeOffline(30.0444, 31.2357, d[0], d[1], false, false, why);
+            System.out.println("INFO  desde Tahrir, " + Math.round(Trips.dist(30.0444, 31.2357, d[0], d[1]) / 1000) + " km en línea recta: "
+                + (r == null ? "motivo " + why[0] : Math.round(r.totalDistM / 1000) + " km") + ", " + (System.currentTimeMillis() - t) + " ms");
+        }
 
         // Google: solo informa, depende de lo que conteste hoy
         for (String u : new String[]{
@@ -52,10 +56,11 @@ public class Revisar {
             "https://maps.google.com/?q=Cairo+Tower,+Zamalek",
             "https://www.google.com/maps/place/Cairo+Tower/",
             "https://maps.google.com/?cid=10281119596374313554",
-            "https://maps.app.goo.gl/noexiste123"}) {
+            "https://maps.app.goo.gl/hvoaKDU5ZiBfsuWk7",
+            "https://maps.app.goo.gl/mWtb4a1cUE9zMWya7"}) {
             try {
                 PlaceLink p = PlaceLink.resolve(u);
-                System.out.println("INFO  " + u + " => " + p.lat + "," + p.lon + " [" + p.name + "]");
+                System.out.println("INFO  " + u + " => " + p.lat + "," + p.lon + " [" + p.name + "] cerca de " + p.nearLat + "," + p.nearLon);
             } catch (Throwable e) { System.out.println("INFO  " + u + " => " + e); }
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();

@@ -2613,7 +2613,7 @@ Ese lugar está fuera del mapa sin conexión	That place is outside the offline m
 Sin internet solo hay rutas de hasta 65 km en línea recta	Without internet, routes only reach up to 65 km in a straight line
 No hay una calle cerca de ti en el mapa sin conexión	There is no road near you on the offline map
 No hay una calle cerca de ese lugar en el mapa sin conexión	There is no road near that place on the offline map
-Sin internet, la ruta tardó demasiado en calcularse	Without internet, the route took too long to calculate
+Sin internet, esta ruta es demasiado larga para calcularla en la pantalla	Without internet, this route is too long for the screen to calculate
 El mapa sin conexión no tiene un camino hasta ese lugar	The offline map has no way to reach that place
 Hace falta internet para guardar las rutas	Internet is needed to save the routes
 No se pudieron guardar las rutas	Couldn't save the routes

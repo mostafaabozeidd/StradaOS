@@ -21155,13 +21155,28 @@ public class Main extends Activity {
                     }}));
                 }
                 if (l.name.length() > 0) {
-                    final String q = l.name;
-                    return new PhonePage.Reply(true, I18n.t("Buscando el lugar: sigue en la pantalla"), phoneThen(page[0], new Runnable() { public void run() { searchNav(q, false, false); } }));
+                    final PlaceLink q = l;
+                    return new PhonePage.Reply(true, I18n.t("Buscando el lugar: sigue en la pantalla"), phoneThen(page[0], new Runnable() { public void run() { phoneSearch(q, false); } }));
                 }
                 return new PhonePage.Reply(false, I18n.t("No se pudo abrir ese enlace. Revisa el internet o escribe el nombre del lugar"), null);
             }
         });
         phoneShow("Mandar un lugar desde el celular", "Escanea el código con la cámara del celular y pega el enlace del lugar.", page[0]);
+    }
+
+    /** El enlace solo traía el nombre: se busca por la zona del lugar, primero sin la dirección larga que agrega Google. */
+    private void phoneSearch(final PlaceLink l, final boolean whole) {
+        final int comma = Math.max(l.name.indexOf(','), l.name.indexOf('،'));
+        final boolean shorter = !whole && comma > 1;
+        final String q = shorter ? l.name.substring(0, comma).trim() : l.name;
+        boolean near = !Double.isNaN(l.nearLat);
+        toast("Buscando…");
+        Nav.search(this, q, near ? l.nearLat : wLat, near ? l.nearLon : wLon, useMph(), new Nav.SearchCb() { public void onResult(List<Nav.Place> places, String error) {
+            if (isFinishing()) return;
+            if (places != null && !places.isEmpty()) showSearchResults(I18n.t("Resultados") + ": " + q, places, false, false);
+            else if (shorter) phoneSearch(l, true);
+            else toast(error != null && places == null ? error : "No se encontraron resultados");
+        }});
     }
 
     /** Bajar la copia de seguridad al celular o devolverla. */

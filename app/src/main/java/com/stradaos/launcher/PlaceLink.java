@@ -20,6 +20,8 @@ final class PlaceLink {
     /** El punto exacto (NaN si no se supo) y el nombre; sin punto, name es lo que hay que buscar. */
     double lat = Double.NaN, lon = Double.NaN;
     String name = "";
+    /** Por dónde queda, más o menos (a unas cuadras o pocos kilómetros), si el enlace solo trae el código del lugar. */
+    double nearLat = Double.NaN, nearLon = Double.NaN;
 
     boolean exact() { return !Double.isNaN(lat); }
 
@@ -30,6 +32,7 @@ final class PlaceLink {
     private static final Pattern POINT = Pattern.compile("!3d" + NUM + "!4d" + NUM);
     private static final Pattern CENTER = Pattern.compile("@" + NUM + "," + NUM);
     private static final Pattern DMS = Pattern.compile("(\\d{1,2})°(\\d{1,2})['′](\\d{1,2}(?:\\.\\d+)?)[\"″]([NS])[\\s,+]+(\\d{1,3})°(\\d{1,2})['′](\\d{1,2}(?:\\.\\d+)?)[\"″]([EW])");
+    private static final Pattern CODE = Pattern.compile("0x([0-9a-f]{12,16}):0x[0-9a-f]+");
     private static final int MAX_HOPS = 6, MAX_BODY = 768 * 1024;
 
     /** Lee lo pegado sin usar internet. Devuelve null si no hay nada que aprovechar. */
@@ -62,6 +65,7 @@ final class PlaceLink {
                 if (m.find()) q.point(m.group(1), m.group(2));
             }
             if (q.name.length() == 0) q.name = p.name;
+            if (Double.isNaN(q.nearLat)) { q.nearLat = p.nearLat; q.nearLon = p.nearLon; }
             p = q;
             if (p.exact() || r[0] == null) break;
             url = next;
@@ -143,6 +147,8 @@ final class PlaceLink {
         m = POINT.matcher(all);
         while (m.find()) p.point(m.group(1), m.group(2));   // en una ruta, el último es el destino
         if (p.exact()) return p;
+        m = CODE.matcher(all);
+        if (m.find()) p.area(m.group(1));
         String mlat = param(url, "mlat"), mlon = param(url, "mlon");
         if (mlat != null && mlon != null && p.point(mlat, mlon)) return p;
         for (String k : new String[]{"destination", "daddr", "query", "q", "ll", "coordinate", "address"}) {
@@ -164,6 +170,33 @@ final class PlaceLink {
         Matcher m = START_PAIR.matcher(v.trim().replaceFirst("^loc:", ""));
         return m.find() && point(m.group(1), m.group(2));
     }
+
+    /**
+     * La primera mitad del código de un lugar de Google es una celda S2: dice la zona, no el punto. Sirve para buscar el
+     * nombre por ahí y no cerca del carro.
+     */
+    private void area(String hex) {
+        long id = Long.parseLong(hex.length() > 8 ? hex.substring(0, hex.length() - 8) : "0", 16) << 32 | Long.parseLong(hex.substring(hex.length() - 8), 16);
+        int face = (int) (id >>> 61), o = face & 1;
+        if (id == 0 || face > 5) return;
+        long i = 0, j = 0;
+        for (int k = 0; k < 30; k++) {
+            int ij = S2_IJ[o][(int) (id >>> 59 - 2 * k) & 3];
+            i = i << 1 | ij >> 1;
+            j = j << 1 | ij & 1;
+            o ^= S2_TURN[(int) (id >>> 59 - 2 * k) & 3];
+        }
+        double u = s2((i + 0.5) / (1 << 30)), v = s2((j + 0.5) / (1 << 30));
+        double[] p = face == 0 ? new double[]{1, u, v} : face == 1 ? new double[]{-u, 1, v} : face == 2 ? new double[]{-u, -v, 1}
+            : face == 3 ? new double[]{-1, -v, -u} : face == 4 ? new double[]{v, -1, -u} : new double[]{v, u, -1};
+        nearLat = Math.toDegrees(Math.atan2(p[2], Math.hypot(p[0], p[1])));
+        nearLon = Math.toDegrees(Math.atan2(p[1], p[0]));
+    }
+
+    private static final int[][] S2_IJ = {{0, 1, 3, 2}, {0, 2, 3, 1}, {3, 2, 0, 1}, {3, 1, 0, 2}};
+    private static final int[] S2_TURN = {1, 0, 0, 3};
+
+    private static double s2(double s) { return s >= 0.5 ? (4 * s * s - 1) / 3 : (1 - 4 * (1 - s) * (1 - s)) / 3; }
 
     private boolean pairDms(String v) { return DMS.matcher(v).matches() && pair(v); }
 

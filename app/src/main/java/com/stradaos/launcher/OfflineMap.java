@@ -1512,6 +1512,8 @@ public class OfflineMap {
         @SuppressWarnings("unchecked")
         ArrayList<REdge>[] adj = new ArrayList[4096];
         int nNodes, blocksLoaded;
+        /** Se llegó al tope de calles que caben en la memoria: lo que falte del camino no se ve. */
+        boolean full;
         final HashSet<Integer> loadedBlks = new HashSet<Integer>();
         final HashMap<Long, ArrayList<BEp>> epBuckets = new HashMap<Long, ArrayList<BEp>>();
         final HashMap<Long, ArrayList<BSeg>> segBuckets = new HashMap<Long, ArrayList<BSeg>>();
@@ -1565,7 +1567,7 @@ public class OfflineMap {
             int row = (int) (tileY(la, sub.base) - sub.top);
             for (int r = row - padBlocks; r <= row + padBlocks; r++) {
                 for (int c = col - padBlocks; c <= col + padBlocks; c++) {
-                    if (blocksLoaded >= 120 || nNodes >= 85000) return;
+                    if (blocksLoaded >= 120 || nNodes >= 85000) { full = true; return; }
                     loadBlock(r, c);
                 }
             }
@@ -1746,7 +1748,7 @@ public class OfflineMap {
     }
 
     /** Por qué no hubo ruta sin conexión. */
-    static final int WHY_START_OUT = 1, WHY_END_OUT = 2, WHY_FAR = 3, WHY_START_ROAD = 4, WHY_END_ROAD = 5, WHY_SLOW = 6, WHY_NO_WAY = 7;
+    static final int WHY_START_OUT = 1, WHY_END_OUT = 2, WHY_FAR = 3, WHY_START_ROAD = 4, WHY_END_ROAD = 5, WHY_BIG = 6, WHY_NO_WAY = 7;
 
     RawRoute routeOffline(double la1, double lo1, double la2, double lo2, boolean avoidTolls, boolean avoidHighways) {
         return routeOffline(la1, lo1, la2, lo2, avoidTolls, avoidHighways, new int[1]);
@@ -1828,7 +1830,7 @@ public class OfflineMap {
                     }
                 }
             }
-            if (reached < 0) { why[0] = pq.isEmpty() ? WHY_NO_WAY : WHY_SLOW; return null; }
+            if (reached < 0) { why[0] = pq.isEmpty() && !g.full ? WHY_NO_WAY : WHY_BIG; return null; }
 
             ArrayList<REdge> rev = new ArrayList<REdge>();
             int cur = reached;

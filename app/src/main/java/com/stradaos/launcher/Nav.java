@@ -1109,7 +1109,7 @@ public class Nav {
             case OfflineMap.WHY_FAR: return "Sin internet solo hay rutas de hasta 65 km en línea recta";
             case OfflineMap.WHY_START_ROAD: return "No hay una calle cerca de ti en el mapa sin conexión";
             case OfflineMap.WHY_END_ROAD: return "No hay una calle cerca de ese lugar en el mapa sin conexión";
-            case OfflineMap.WHY_SLOW: return "Sin internet, la ruta tardó demasiado en calcularse";
+            case OfflineMap.WHY_BIG: return "Sin internet, esta ruta es demasiado larga para calcularla en la pantalla";
             case OfflineMap.WHY_NO_WAY: return "El mapa sin conexión no tiene un camino hasta ese lugar";
             default: return null;
         }

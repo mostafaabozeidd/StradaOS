@@ -2609,7 +2609,7 @@ Ese lugar está fuera del mapa sin conexión	هذا المكان خارج الخ
 Sin internet solo hay rutas de hasta 65 km en línea recta	بدون إنترنت، المسارات متاحة حتى 65 كم فقط في خط مستقيم
 No hay una calle cerca de ti en el mapa sin conexión	لا يوجد شارع قريب منك على الخريطة غير المتصلة
 No hay una calle cerca de ese lugar en el mapa sin conexión	لا يوجد شارع قريب من هذا المكان على الخريطة غير المتصلة
-Sin internet, la ruta tardó demasiado en calcularse	بدون إنترنت، استغرق حساب المسار وقتًا طويلًا
+Sin internet, esta ruta es demasiado larga para calcularla en la pantalla	بدون إنترنت، هذا المسار أطول من أن تحسبه الشاشة
 El mapa sin conexión no tiene un camino hasta ese lugar	لا يوجد طريق إلى هذا المكان على الخريطة غير المتصلة
 Hace falta internet para guardar las rutas	يلزم الإنترنت لحفظ المسارات
 No se pudieron guardar las rutas	تعذر حفظ المسارات
