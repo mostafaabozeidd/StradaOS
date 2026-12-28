@@ -1139,6 +1139,21 @@ public class Main extends Activity {
                 // voz:0|1|2 = silencio, lo importante, todo; voz:abrir muestra las tres opciones del mapa y voz:menu las del menú
                 else if ("voz:abrir".equals(v)) showVoicePop();
                 else if ("voz:menu".equals(v)) pickVoiceMode();
+                else if ("voz:donde".equals(v)) {   // dónde quedaron el botón y las tres opciones, para tocarlos de verdad
+                    List<View> vs = new ArrayList<View>();
+                    if (voiceBtn != null && voiceBtn.isShown()) vs.add(voiceBtn);
+                    if (voicePop != null) {
+                        ViewGroup box = (ViewGroup) voicePop.getChildAt(0);
+                        for (int i = 0; i < box.getChildCount(); i++) vs.add(box.getChildAt(i));
+                    }
+                    StringBuilder b = new StringBuilder("fin");
+                    for (View x : vs) {
+                        int[] at = new int[2];
+                        x.getLocationOnScreen(at);
+                        b.append(' ').append(at[0]).append(',').append(at[1]).append(',').append(at[0] + x.getWidth()).append(',').append(at[1] + x.getHeight());
+                    }
+                    android.util.Log.w("StradaDonde", b.toString());
+                }
                 else if (v.startsWith("voz:")) setVoiceMode(Integer.parseInt(v.substring(4)));
                 else if (v.startsWith("nav-ir:")) {
                     // nav-ir:lat,lon,nombre — solo para capturas de la revisión

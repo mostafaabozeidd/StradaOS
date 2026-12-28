@@ -58,8 +58,11 @@ def hook(v, wait=4):
     time.sleep(wait)
 
 
+KNOT = 1.852   # Android 8.1 y anteriores toman los nudos del emulador como m/s (se ajusta al arrancar)
+
+
 def fix(p, kmh):
-    adb("emu", "geo", "fix", f"{p[1]:.6f}", f"{p[0]:.6f}", "30", "8", f"{kmh / 1.852:.1f}", timeout=10)
+    adb("emu", "geo", "fix", f"{p[1]:.6f}", f"{p[0]:.6f}", "30", "8", f"{kmh / KNOT:.1f}", timeout=10)
 
 
 def stay(p, secs):
@@ -121,6 +124,16 @@ def find(text=None, desc=None):
         if (text is not None and t == text) or (desc is not None and d == desc):
             return b
     return None
+
+
+def where():
+    """El botón y las opciones que se ven, según la propia app (uiautomator no lee la pantalla si el mapa se mueve)."""
+    sh("logcat -c -b main")
+    hook("voz:donde", 4)
+    m = re.findall(r"StradaDonde: fin(.*)", sh("logcat -d -s StradaDonde:V"))
+    check(bool(m), "la app contesta dónde está el botón") if not m else None
+    r = [tuple(map(int, x.split(","))) for x in m[-1].split()] if m else []
+    return (r[0] if r else None), r[1:]
 
 
 def tap(b):
@@ -193,11 +206,13 @@ adb("wait-for-device")
 while sh("getprop sys.boot_completed").strip() != "1":
     time.sleep(3)
 time.sleep(15)
+if int(sh("getprop ro.build.version.sdk").strip()) <= 27:
+    KNOT = 3.6
 sh("input keyevent 82")
 print(adb("install", "-r", "-g", APK, timeout=300).decode()[-80:])
 hook("saltar", 20)
 hook("idioma:en", 8)
-base = dict(nav_app="internal", map_live=True, nav_route_url="http://10.0.2.2:5000", nav_alternatives=False)
+base = dict(nav_app="internal", map_live=True, nav_route_url="http://10.0.2.2:5000", nav_alternatives=False, speed_unit="kmh")
 
 # 0. El interruptor de antes se respeta: apagado = Silencio
 set_prefs(**base, nav_voice=False)
@@ -207,29 +222,33 @@ hook("nav-salir", 2)
 set_prefs(**base, nav_voice=None)
 
 # 1. El botón: solo con ruta; abre las tres opciones; elegir cambia el modo
-check(find(desc="Navigation voice") is None, "sin ruta no hay botón de voz")
+check(where()[0] is None, "sin ruta no hay botón de voz")
 route()
-b = find(desc="Navigation voice")
+b = where()[0]
 check(b is not None, "con ruta aparece el botón de voz")
 shot("boton")
 if b:
     tap(b)
     shot("opciones")
-    o = {t: bb for t, d, bb in nodes() if t in ("Muted", "Important", "All")}
+    sh("logcat -c -b main")
+    o = where()[1]
     check(len(o) == 3, "se ven las tres opciones")
     if len(o) == 3:
-        check(all(0 <= v[0] and v[2] <= 1024 and 0 <= v[1] and v[3] <= 600 for v in o.values()), "las opciones caben en la pantalla")
-        tap(o["Important"])
+        check(all(0 <= v[0] and v[2] <= 1024 and 0 <= v[1] and v[3] <= 600 for v in o), "las opciones caben en la pantalla")
+        tap(o[1])
+        time.sleep(2)
         check('name="nav_voice_level" value="1"' in prefs(), "tocar «Important» lo elige")
-        check(find(text="Muted") is None, "al elegir se cierran")
+        check(not where()[1], "al elegir se cierran")
         tap(b)
-        time.sleep(10)
-        check(find(text="Muted") is None, "se cierran solas")
+        time.sleep(1)
+        shot("opciones-importante")
+        time.sleep(8)
+        check(not where()[1], "se cierran solas")
 hook("voz:menu", 3)
 shot("menu-de-la-ruta")
 sh("input keyevent 4"); time.sleep(1)
 hook("nav-salir", 3)
-check(find(desc="Navigation voice") is None, "al terminar la ruta se va el botón")
+check(where()[0] is None, "al terminar la ruta se va el botón")
 
 
 # 2. Lo que se dice en cada modo
@@ -272,14 +291,15 @@ stay(PTS[0], 8)
 for t in ("cristal", "faro", "carbono", "cards", "cockpit", "arco", "mirage", "halo", "aurora", "cobalto"):
     hook(f"tema-premium:{t}", 10)
     route()
-    b = find(desc="Navigation voice")
-    if t == "cristal":
-        check(b is not None, "cristal: botón sobre los del mapa")
-    print(f"INFO  {t}: botón {b}", flush=True)
+    b = where()[0]
+    if t not in ("mirage", "halo"):   # mapa muy angosto o tapado: queda la opción del menú
+        check(b is not None, f"{t}: se ve el botón")
     if b:
         tap(b)
     shot(f"tema-{t}")
-    sh("input tap 5 5")
+    if b:
+        o = where()[1]
+        check(len(o) == 3 and all(0 <= v[0] and v[2] <= 1024 and 0 <= v[1] and v[3] <= 600 for v in o), f"{t}: tocarlo abre las opciones completas")
     hook("nav-salir", 2)
 
 log = sh("logcat -d")
