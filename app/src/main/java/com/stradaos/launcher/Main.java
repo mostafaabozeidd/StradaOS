@@ -1136,6 +1136,10 @@ public class Main extends Activity {
                 else if ("celular-copia".equals(v)) phoneBackup();
                 else if ("rutas-guardar".equals(v)) tripSaveRoutes();
                 else if ("nav-salir".equals(v)) stopInternalNav();
+                // voz:0|1|2 = silencio, lo importante, todo; voz:abrir muestra las tres opciones del mapa y voz:menu las del menú
+                else if ("voz:abrir".equals(v)) showVoicePop();
+                else if ("voz:menu".equals(v)) pickVoiceMode();
+                else if (v.startsWith("voz:")) setVoiceMode(Integer.parseInt(v.substring(4)));
                 else if (v.startsWith("nav-ir:")) {
                     // nav-ir:lat,lon,nombre — solo para capturas de la revisión
                     String[] a = v.substring(7).split(",");
@@ -2023,6 +2027,7 @@ public class Main extends Activity {
         mgWxDesc = null; mgWxHiLo = null; mgMaintTv = null; mgMaintLeftTv = null; mgMaintIc = null; mgSpeedHead = null;
         if (mgLink != null) { mgLink.removeSurface(); mgLink = null; }
         crClock = false; crStage = null; crPanel = null; crHandle = null; crObdBox = null; crStripBox = null; crNavBox = null; crSearch = null;
+        crVoice = null; voiceBtn = null; voiceIc = null; voicePop = null;
         crPill = null; crCtl = null; crStripV = null; crBig = null; crWave = null; crEq = null; crMini = null; crTabDot = null; crHideIc = null;
         crShowIc = null; crTitle = null; crAmTv = null; crWxTv = null; crWxIc = null; crBody = null; crMaintBox = null; crWxBox = null;
         crAppsBox = null; crObdTiles = null; crPanes.clear(); crTabIcs.clear(); crTileTv.clear();
@@ -3817,6 +3822,15 @@ public class Main extends Activity {
         navStepTv.setPadding(0, (int) (2 * s), 0, 0);
         hudMid.addView(navStepTv);
         hud.addView(hudMid, new LinearLayout.LayoutParams(0, -2, 1));
+        FrameLayout vb = new FrameLayout(this);
+        vb.setBackground(round(BTN, 20));
+        voiceIc = new NavVoice.Icon(this, NavVoice.mode(prefs), TEXT);
+        vb.addView(voiceIc, new FrameLayout.LayoutParams((int) (22 * s), (int) (22 * s), Gravity.CENTER));
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams((int) (40 * s), (int) (40 * s));
+        vlp.rightMargin = (int) (8 * s);
+        hud.addView(vb, vlp);
+        voiceBtn = vb;
+        voiceBtnSet();
         TextView stopBtn = tv("✕", 14, TEXT, true);
         stopBtn.setGravity(Gravity.CENTER);
         stopBtn.setBackground(round(BTN, 17));
@@ -4498,6 +4512,7 @@ public class Main extends Activity {
     }
 
     private void updateNavHud() {
+        paintVoiceBtn();
         Nav.Route r = Nav.active;
         boolean mph = useMph();
         Nav.Step st = Nav.currentStep();
@@ -7469,6 +7484,7 @@ public class Main extends Activity {
             int v = on ? View.INVISIBLE : View.VISIBLE;
             for (View x : new View[]{crPill, crCtl, crStripBox, crObdBox}) if (x != null && x.getVisibility() != View.GONE) x.setVisibility(v);
             if (crCtl != null && liveMap == null) crCtl.setVisibility(View.GONE);
+            paintVoiceBtn();
             if (crNavBox != null) crNavBox.setAlpha(on ? 0 : 1);
             if (crSearch != null) { crSearch.setAlpha(on ? 0 : 1); crSearch.setEnabled(!on); }
         }
@@ -7792,7 +7808,7 @@ public class Main extends Activity {
     private static final float CR_M = 14;
     private Cristal.Stage crStage;
     private Cristal.Glass crPanel, crHandle, crObdBox, crStripBox;
-    private View crNavBox, crSearch, crPill, crCtl;
+    private View crNavBox, crSearch, crPill, crCtl, crVoice;
     private Cristal.Speed crStripV, crBig;
     private Cristal.Wave crWave;
     private Cristal.Eq crEq;
@@ -7896,6 +7912,7 @@ public class Main extends Activity {
         if (crSearch != null) crSearch.setTranslationX(p[6] * s);
         if (crPill != null) crPill.setTranslationX(p[7] * s);
         if (crCtl != null) crCtl.setTranslationX(p[8] * s);
+        if (crVoice != null) crVoice.setTranslationX(p[8] * s);
         if (crStripBox != null) { crStripBox.setTranslationX(p[9] * s); crStripBox.setTranslationY(p[10] * s); }
         if (crObdBox != null) { crObdBox.setTranslationX(p[9] * s); crObdBox.setTranslationY((p[10] + (crStripOn() ? -8 - 38 : crStripH - 38)) * s); }
         if (liveMap != null) {
@@ -7903,7 +7920,7 @@ public class Main extends Activity {
             liveMap.setBottomCover(p[13] * s);
             liveMap.setAttributionCentered((p[11] + (mapW - p[11] - p[12]) / 2) * s, (boardH - 4) * s);
         }
-        for (View v : new View[]{crPanel, crHandle, crNavBox, crSearch, crPill, crCtl, crStripBox, crObdBox}) crDirty(v);
+        for (View v : new View[]{crPanel, crHandle, crNavBox, crSearch, crPill, crCtl, crVoice, crStripBox, crObdBox}) crDirty(v);
     }
 
     /** El vidrio se vuelve a pintar donde quedó (lo que se ve detrás cambia con el lugar). */
@@ -8013,7 +8030,7 @@ public class Main extends Activity {
         crBuildHandle();
         crArrows();
         crApply(crPlaces(crRight(), crHid));
-        if (liveMap != null) liveMap.setFloating(crNavBox, crSearch, crPill, crCtl, crStripBox, crObdBox, crPanel, crHandle);
+        if (liveMap != null) liveMap.setFloating(crNavBox, crSearch, crPill, crCtl, crVoice, crStripBox, crObdBox, crPanel, crHandle);
         crRenderWx();
         crRenderMaint();
         crRenderApps();
@@ -8202,6 +8219,15 @@ public class Main extends Activity {
         place(board, box, 0, crCtlY, b, 3 * b + 20);
         if (liveMap == null) box.setVisibility(View.GONE);
         crCtl = box;
+        // encima de los botones del mapa, solo con una ruta: cuánto habla la navegación
+        Cristal.Glass vg = crGlass(b / 2);
+        voiceIc = new NavVoice.Icon(this, NavVoice.mode(prefs), Cristal.text(LIGHT));
+        vg.addView(voiceIc, new FrameLayout.LayoutParams((int) (23 * s), (int) (23 * s), Gravity.CENTER));
+        place(board, vg, 0, crCtlY - b - 10, b, b);
+        crVoice = vg;
+        voiceBtn = vg;
+        voiceBtnSet();
+        paintVoiceBtn();
     }
 
     /** Abajo: el velocímetro de rayas con el límite y, encima, los datos del motor si se pidieron en la barra. */
@@ -15018,10 +15044,108 @@ public class Main extends Activity {
         if (liveMap != null) liveMap.invalidate();
     }
 
+    // ── cuánto habla la navegación: silencio, lo importante o todo ──
+    private View voiceBtn;
+    private NavVoice.Icon voiceIc;
+    private FrameLayout voicePop;
+    private final Runnable voicePopClose = new Runnable() { public void run() { closeVoicePop(); } };
+
+    private void voiceBtnSet() {
+        voiceBtn.setContentDescription(I18n.t("Voz de navegación"));
+        voiceBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showVoicePop(); } });
+    }
+
+    /** El botón del parlante: solo con una ruta, con el dibujo de lo que está elegido. */
+    private void paintVoiceBtn() {
+        boolean route = Nav.active != null;
+        if (!route) closeVoicePop();
+        if (voiceBtn == null) return;
+        if (voiceIc != null) voiceIc.set(NavVoice.mode(prefs));
+        boolean see = route;
+        if (voiceBtn == crVoice) see = route && crCtl != null && crCtl.getVisibility() == View.VISIBLE;
+        // guía muy angosta (el mapa casi tapado): el texto del giro va primero; queda la opción del menú de la ruta
+        else if (navHud != null && navHud.getWidth() > 0 && navHud.getWidth() < 250 * s) see = false;
+        int v = see ? View.VISIBLE : View.GONE;
+        if (voiceBtn.getVisibility() != v) voiceBtn.setVisibility(v);
+        if (!see) closeVoicePop();
+    }
+
+    private void closeVoicePop() {
+        h.removeCallbacks(voicePopClose);
+        if (voicePop == null) return;
+        if (voicePop.getParent() instanceof ViewGroup) ((ViewGroup) voicePop.getParent()).removeView(voicePop);
+        voicePop = null;
+    }
+
+    private void setVoiceMode(int mode) {
+        NavVoice.set(this, mode);
+        paintVoiceBtn();
+    }
+
+    /** Las tres opciones junto al botón. Se cierran al elegir, al tocar afuera o solas a los 8 segundos. */
+    private void showVoicePop() {
+        if (voicePop != null) { closeVoicePop(); return; }
+        if (voiceBtn == null || board == null) return;
+        final int cur = NavVoice.mode(prefs);
+        FrameLayout back = new FrameLayout(this);
+        back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeVoicePop(); } });
+        LinearLayout box = new LinearLayout(this);
+        box.setClickable(true);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable bg = round((CARD & 0x00FFFFFF) | 0xF7000000, 26);
+        bg.setStroke(Math.max(1, (int) s), (TEXT & 0x00FFFFFF) | 0x33000000);
+        box.setBackground(bg);
+        box.setPadding((int) (8 * s), (int) (12 * s), (int) (8 * s), (int) (10 * s));
+        for (int i = 0; i < NavVoice.NAMES.length; i++) {
+            final int m = i;
+            LinearLayout o = new LinearLayout(this);
+            o.setOrientation(LinearLayout.VERTICAL);
+            o.setGravity(Gravity.CENTER_HORIZONTAL);
+            FrameLayout ic = new FrameLayout(this);
+            ic.setBackground(round(i == cur ? RED : BTN, 31));
+            ic.addView(new NavVoice.Icon(this, i, i == cur ? Color.WHITE : TEXT), new FrameLayout.LayoutParams((int) (32 * s), (int) (32 * s), Gravity.CENTER));
+            o.addView(ic, new LinearLayout.LayoutParams((int) (62 * s), (int) (62 * s)));
+            TextView t = tv(NavVoice.NAMES[i], 14, i == cur ? TEXT : SOFT, true);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setPadding(0, (int) (7 * s), 0, 0);
+            o.addView(t, new LinearLayout.LayoutParams(-1, -2));
+            o.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeVoicePop(); setVoiceMode(m); } });
+            box.addView(o, new LinearLayout.LayoutParams((int) (102 * s), -2));
+        }
+        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int w = box.getMeasuredWidth(), hh = box.getMeasuredHeight(), gap = (int) (10 * s);
+        int[] a = new int[2], b = new int[2];
+        voiceBtn.getLocationInWindow(a);
+        board.getLocationInWindow(b);
+        int x = a[0] - b[0] + voiceBtn.getWidth() - w, y = a[1] - b[1] - hh - gap;
+        if (y < gap) y = a[1] - b[1] + voiceBtn.getHeight() + gap;   // la guía va arriba: las opciones, debajo de ella
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, hh, Gravity.TOP | Gravity.LEFT);
+        lp.leftMargin = Math.max(gap, Math.min(board.getWidth() - w - gap, x));
+        lp.topMargin = Math.max(gap, Math.min(board.getHeight() - hh - gap, y));
+        back.addView(box, lp);
+        if (SDK >= 21) back.setElevation(40 * s);   // encima de las tarjetas con sombra de los temas
+        board.addView(back, new FrameLayout.LayoutParams(-1, -1));
+        voicePop = back;
+        h.postDelayed(voicePopClose, 8000);
+    }
+
+    /** Las mismas tres opciones, desde el menú de la ruta. */
+    private void pickVoiceMode() {
+        String[] opts = new String[NavVoice.NAMES.length];
+        for (int i = 0; i < opts.length; i++) opts[i] = I18n.t(NavVoice.NAMES[i]);
+        new TB(this, dlg()).raw()
+            .setTitle(I18n.t("Voz de navegación"))
+            .setSingleChoiceItems(opts, NavVoice.mode(prefs), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                d.dismiss();
+                setVoiceMode(w);
+            }})
+            .show();
+    }
+
     private void openNavMenu() {
         final Nav.Route r = Nav.active;
         if (r == null) { openNavSearch(); return; }
-        final boolean voice = prefs.getBoolean("nav_voice", true);
         final boolean clockEta = prefs.getBoolean("nav_eta_clock", false);
         final boolean heading = LiveMapView.headingUp;
         final Nav.Place curDest = new Nav.Place();
@@ -15048,13 +15172,8 @@ public class Main extends Activity {
                 updateNavHud();
             }
         });
-        labels.add(I18n.t(voice ? "Silenciar voz de guía" : "Activar voz de guía"));
-        actions.add(new Runnable() {
-            public void run() {
-                prefs.edit().putBoolean("nav_voice", !voice).apply();
-                toast(!voice ? "Voz activada" : "Voz silenciada");
-            }
-        });
+        labels.add(I18n.t("Voz de navegación") + ": " + I18n.t(NavVoice.NAMES[NavVoice.mode(prefs)]));
+        actions.add(new Runnable() { public void run() { pickVoiceMode(); } });
         labels.add(I18n.t(heading ? "Vista Norte arriba" : "Vista en dirección de marcha"));
         actions.add(new Runnable() {
             public void run() {
@@ -19301,8 +19420,9 @@ public class Main extends Activity {
             new Runnable() { public void run() { pickFor("nav_app", "Navegación"); } });
         final boolean navIn = "internal".equals(prefs.getString("nav_app", null));
         if (navIn) {
-            toggle(nv, "Voz de navegación", "Indicaciones paso a paso habladas durante el recorrido", prefs.getBoolean("nav_voice", true), new IntCb() { public void on(int i) {
-                prefs.edit().putBoolean("nav_voice", i == 1).apply(); showSettings(settingsCat);
+            segmented(nv, "Voz de navegación", "Lo importante: cada giro una sola vez, la llegada y los radares. Silencio: sin voz ni pitidos de radares",
+                NavVoice.NAMES, NavVoice.mode(prefs), new IntCb() { public void on(int i) {
+                setVoiceMode(i); showSettings(settingsCat);
             }});
             toggle(nv, "Tráfico en vivo", "Muestra congestión en el mapa y evita trancones (usa clave gratis de TomTom)", prefs.getBoolean("map_traffic", false), new IntCb() { public void on(int i) {
                 prefs.edit().putBoolean("map_traffic", i == 1).apply();

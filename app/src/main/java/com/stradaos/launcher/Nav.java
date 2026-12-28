@@ -153,6 +153,7 @@ public class Nav {
     private static final Handler UI = new Handler(Looper.getMainLooper());
 
     private static TextToSpeech tts;
+    private static String ttsWaiting;   // lo último que se pidió decir mientras la voz cargaba
     private static boolean ttsReady;
     private static String ttsLang;
     private static AudioManager duckAm;
@@ -585,7 +586,7 @@ public class Nav {
                 Route r = routes != null && !routes.isEmpty() ? routes.get(0) : null;
                 if (r != null) {
                     activate(c, r);
-                    if (!r.steps.isEmpty()) speakStep(c, r.steps.get(0), -1, false);
+                    announceStart(c, r);
                 }
                 if (cb != null) cb.onRoute(r, error);
             }
@@ -636,7 +637,7 @@ public class Nav {
     }
 
     public static void announceStart(Context c, Route r) {
-        if (c != null && r != null && !r.steps.isEmpty()) speakStep(c, r.steps.get(0), -1, false);
+        if (c != null && r != null && !r.steps.isEmpty() && NavVoice.mode(c) == NavVoice.ALL) speakStep(c, r.steps.get(0), null);
     }
 
     public static void stop() {
@@ -1298,6 +1299,9 @@ public class Nav {
         if (turnDeg <= -20) return 7;
         return 0;
     }
+
+    /** El giro de ese ícono, sin calle. */
+    static String turnText(int icon) { return offlineTurnText(icon, ""); }
 
     private static String offlineTurnText(int icon, String street) {
         boolean hasSt = street != null && street.length() > 0;
@@ -2291,7 +2295,10 @@ public class Nav {
         // llegada al destino
         double distDestM = approxDist(lat, lon, r.destLat, r.destLon);
         if (distDestM < 35 && (remDistM < 60 || segIdx >= nPts - 4)) {
-            if (!r.steps.isEmpty()) speakStep(c, r.steps.get(r.steps.size() - 1), r.steps.size() - 1, false);
+            int last = r.steps.size() - 1;
+            // en «Lo importante» la llegada también se dice una sola vez
+            boolean said = spokenMask != null && last >= 0 && last < spokenMask.length && (spokenMask[last] & NavVoice.SAID) != 0;
+            if (last >= 0 && !(said && NavVoice.mode(c) == NavVoice.IMPORTANT)) speakStep(c, r.steps.get(last), null);
             stop(c);
             if (onUpdate != null) onUpdate.run();
             return;
@@ -2322,15 +2329,22 @@ public class Nav {
             Step st = r.steps.get(nextStep);
             double prevDist = nextStep > 0 ? r.steps.get(nextStep - 1).distM : r.totalDistM;
             int m = spokenMask[nextStep];
-            if (distToStepM <= 45 && (m & 4) == 0) {
+            if (NavVoice.mode(c) == NavVoice.IMPORTANT) {
+                int cue = NavVoice.cue(distToStepM, l.hasSpeed() ? l.getSpeed() : 0, m, NavVoice.isStraight(st.instruction), st.icon == 9);
+                if (cue != NavVoice.NONE) {
+                    spokenMask[nextStep] = m | NavVoice.SAID;
+                    speakStep(c, st, cue == NavVoice.FAR ? (mph ? "un cuarto de milla" : "500 metros")
+                            : cue == NavVoice.NEAR ? (mph ? "500 pies" : "150 metros") : null);
+                }
+            } else if (distToStepM <= 45 && (m & 4) == 0) {
                 spokenMask[nextStep] = m | 4;
-                speakStep(c, st, nextStep, false);
+                speakStep(c, st, null);
             } else if (distToStepM <= 160 && prevDist > 240 && (m & 2) == 0) {
                 spokenMask[nextStep] = m | 2;
-                speakStep(c, st, nextStep, true, mph ? "500 pies" : "150 metros");
+                speakStep(c, st, mph ? "500 pies" : "150 metros");
             } else if (distToStepM <= 520 && prevDist > 750 && (m & 1) == 0) {
                 spokenMask[nextStep] = m | 1;
-                speakStep(c, st, nextStep, true, mph ? "un cuarto de milla" : "500 metros");
+                speakStep(c, st, mph ? "un cuarto de milla" : "500 metros");
             }
         }
 
@@ -2373,8 +2387,8 @@ public class Nav {
         if (foundCam != null && (foundCamIdx != lastCamIdx || nowSp - lastCamChimeAt > 35000L)) {
             lastCamIdx = foundCamIdx;
             lastCamChimeAt = nowSp;
-            playAlertTone(c, Beep.UP, 260);
-            if (c != null) speakRaw(c, I18n.t("Radar de velocidad adelante"));
+            if (NavVoice.mode(c) != NavVoice.MUTED) playAlertTone(c, Beep.UP, 260);
+            if (c != null) speakAfter(c, I18n.t("Radar de velocidad adelante"));
         }
 
         // desvío de ruta -> recalcular (conservando paradas aún pendientes). Con el carro andando se nota antes: si además va
@@ -2548,14 +2562,11 @@ public class Nav {
 
     // ───────────────────────── guía por voz (TTS) con atenuación de música ─────────────────────────
 
-    private static void speakStep(Context c, Step st, int idx, boolean prefix) {
-        speakStep(c, st, idx, prefix, null);
-    }
-
-    private static void speakStep(Context c, Step st, int idx, boolean prefix, String distWord) {
+    /** Dice el giro (sin el nombre de la calle), con la distancia adelante si distWord no es null. */
+    private static void speakStep(Context c, Step st, String distWord) {
         if (st == null || st.instruction == null) return;
-        String inst = I18n.t(st.instruction);
-        String msg = prefix && distWord != null ? I18n.t("En " + distWord) + ", " + inst : inst;
+        String inst = I18n.t(NavVoice.plain(st.instruction, st.icon));
+        String msg = distWord != null ? I18n.t("En " + distWord) + ", " + inst : inst;
         speakRaw(c, msg);
     }
 
@@ -2582,10 +2593,23 @@ public class Nav {
         hasAudioFocus = false;
     }
 
-    public static void speakRaw(final Context c, final String text) {
+    public static void speakRaw(Context c, String text) { speakRaw(c, text, false); }
+
+    /** Como speakRaw, pero espera a que termine lo que se está diciendo: un radar no corta el aviso de un giro. */
+    static void speakAfter(Context c, String text) { speakRaw(c, text, true); }
+
+    /** Calla lo que se está diciendo (al pasar a «Silencio»). */
+    static void hush() {
+        ttsWaiting = null;
+        if (tts != null && ttsReady) try { tts.stop(); } catch (Throwable ignored) { }
+        abandonNavFocus();
+    }
+
+    private static void speakRaw(final Context c, final String text, final boolean after) {
         if (c == null || text == null || text.length() == 0) return;
         if (!c.getSharedPreferences("launcher", 0).getBoolean("nav_voice", true)) return;
         final Context app = c.getApplicationContext();
+        if (app.getPackageName().endsWith(".debug")) android.util.Log.w("StradaVoz", text);   // para las pruebas
         try {
             if (tts == null || !I18n.lang.equals(ttsLang)) {
                 shutdownTts();
@@ -2611,7 +2635,11 @@ public class Nav {
                                         });
                                     } catch (Throwable ignored) { }
                                     ttsReady = true;
-                                    doSpeak(app, text);
+                                    if (NavVoice.mode(app) != NavVoice.MUTED) {
+                                        doSpeak(app, text, false);
+                                        if (ttsWaiting != null) doSpeak(app, ttsWaiting, true);
+                                    }
+                                    ttsWaiting = null;
                                 }
                             }
                         };
@@ -2620,30 +2648,34 @@ public class Nav {
                     }
                 });
             } else if (ttsReady) {
-                doSpeak(app, text);
+                doSpeak(app, text, after);
+            } else {
+                ttsWaiting = text;   // la voz todavía está cargando
             }
         } catch (Throwable ignored) { }
     }
 
     @SuppressWarnings("deprecation")
-    private static void doSpeak(Context c, String text) {
+    private static void doSpeak(Context c, String text, boolean after) {
         if (tts == null || !ttsReady) return;
         try {
             int timeoutMs = Math.max(3000, Math.min(14000, text.length() * 95 + 1800));
             requestNavFocus(c, timeoutMs);
             String uttId = "stradaos_nav_" + (++speakSeq);
             curUttId = uttId;
+            int queue = after ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
             if (Build.VERSION.SDK_INT >= 21) {
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uttId);
+                tts.speak(text, queue, null, uttId);
             } else {
                 HashMap<String, String> params = new HashMap<String, String>(1);
                 params.put(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, uttId);
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, params);
+                tts.speak(text, queue, params);
             }
         } catch (Throwable ignored) { }
     }
 
     public static void shutdownTts() {
+        ttsWaiting = null;
         ttsReady = false;
         abandonNavFocus();
         if (tts != null) {

@@ -2652,3 +2652,7 @@ Guarda en el celular los ajustes de la pantalla. El archivo dice dónde quedan t
 Descargar la copia	Download the backup
 Para recuperar los ajustes, elige el archivo que descargaste. La pantalla pregunta antes de cambiar nada.	To get the settings back, choose the file you downloaded. The screen asks before changing anything.
 Elegir la copia y mandarla	Choose the backup and send it
+Silencio	Muted
+Lo importante	Important
+Todo	All
+Lo importante: cada giro una sola vez, la llegada y los radares. Silencio: sin voz ni pitidos de radares	Important: each turn once, arrival and speed cameras. Muted: no voice and no camera beeps

@@ -2648,3 +2648,7 @@ Guarda en el celular los ajustes de la pantalla. El archivo dice dónde quedan t
 Descargar la copia	تنزيل النسخة
 Para recuperar los ajustes, elige el archivo que descargaste. La pantalla pregunta antes de cambiar nada.	لاستعادة الإعدادات، اختر الملف الذي نزّلته. ستسألك الشاشة قبل تغيير أي شيء.
 Elegir la copia y mandarla	اختيار النسخة وإرسالها
+Silencio	صامت
+Lo importante	المهم
+Todo	الكل
+Lo importante: cada giro una sola vez, la llegada y los radares. Silencio: sin voz ni pitidos de radares	المهم: كل منعطف مرة واحدة والوصول والرادارات. صامت: بلا صوت ولا صفير رادار
