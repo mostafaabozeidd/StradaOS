@@ -208,6 +208,8 @@ while sh("getprop sys.boot_completed").strip() != "1":
 time.sleep(15)
 if int(sh("getprop ro.build.version.sdk").strip()) <= 27:
     KNOT = 3.6
+# la voz Pico del emulador se cierra sola en Android 8.1 y su aviso tapa la pantalla: aquí solo importa lo que se le manda
+sh("pm disable-user --user 0 com.svox.pico")
 sh("input keyevent 82")
 print(adb("install", "-r", "-g", APK, timeout=300).decode()[-80:])
 hook("saltar", 20)
