@@ -479,6 +479,7 @@ public class Obd {
         running = true;
         for (Sensor s : ALL) { s.value = Float.NaN; s.level = OK; s.clearHistory(); s.badSince = 0; }
         synchronized (alerts) { alerts.clear(); }
+        engineSince = engineSeen = voltOkSince = evalAt = 0;
         dtcs = new ArrayList<String>(); pending = new ArrayList<String>(); mil = false; vin = null;
         synchronized (extra) { extra.clear(); }
         status01 = null; freeze = null; freezeCode = null; freezeDone = false;
@@ -1034,15 +1035,49 @@ public class Obd {
         return INTAKE.value >= l[1] ? CRIT : INTAKE.value >= l[0] ? WARN : OK;
     }
 
+    /**
+     * Recién encendido, el voltaje bajo es normal (el arranque gasta la batería y el alternador tarda en reponerla): en
+     * este tiempo solo cuenta el muy bajo. Y la alerta de voltaje se quita sola cuando lleva un rato normal.
+     */
+    private static final long START_GRACE_MS = 60000, VOLT_OK_MS = 10000;
+    /** Con elapsedRealtime: la hora de la pantalla puede saltar al encender. 0 = no corre. */
+    private static long engineSince, engineSeen, voltOkSince, evalAt;
+
+    /** true en el primer minuto con el motor encendido. */
+    private static boolean justStarted(boolean engineOn, long up) {
+        if (!engineOn) { engineSince = 0; return false; }
+        // sin lecturas por un rato (contacto apagado, pantalla dormida) es otro arranque: las RPM que quedaron son viejas
+        if (engineSince == 0 || up - engineSeen > 30000) engineSince = up;
+        engineSeen = up;
+        return up - engineSince < START_GRACE_MS;
+    }
+
+    /** Quita la alerta de voltaje cuando lleva VOLT_OK_MS seguidos dentro de los límites (las demás quedan en la lista). */
+    private static void clearVolt(long up) {
+        boolean fresh = VOLT.has() && up - VOLT.at < 20000;
+        if (!fresh || VOLT.rawLevel() != OK || up - evalAt > 20000) voltOkSince = 0;
+        evalAt = up;
+        if (!fresh || VOLT.rawLevel() != OK) return;
+        if (voltOkSince == 0) voltOkSince = up;
+        if (up - voltOkSince < VOLT_OK_MS) return;
+        boolean gone = false;
+        synchronized (alerts) {
+            for (int i = alerts.size() - 1; i >= 0; i--) if (VOLT.key.equals(alerts.get(i).key)) { alerts.remove(i); gone = true; }
+        }
+        if (gone) log("voltaje normal otra vez (" + VOLT.full() + "): se quita la alerta");
+    }
+
     /** Decide las alertas con los valores actuales. */
     private static void evaluate() {
-        long now = System.currentTimeMillis();
+        long now = System.currentTimeMillis(), up = android.os.SystemClock.elapsedRealtime();
         boolean engineOn = RPM.has() && RPM.value > 400;
+        boolean starting = justStarted(engineOn, up);
         boolean warm = COOLANT.has() && COOLANT.value > 70;
         for (Sensor s : ALL) {
             int raw = s == INTAKE ? intakeLevel() : s.rawLevel();
             // el voltaje bajo con el motor apagado es normal; la mezcla solo cuenta con el motor caliente
-            if (s == VOLT && !engineOn && s.value > 11.8f) raw = OK;
+            // (ni en el primer minuto encendido; el voltaje alto sí cuenta siempre)
+            if (s == VOLT && (!engineOn || starting && !(s.value >= s.hi1)) && s.value > 11.8f) raw = OK;
             if ((s == STFT || s == LTFT) && !(engineOn && warm)) raw = OK;
             if (s == LOAD && !engineOn) raw = OK;
             if (!s.enabled) raw = OK;
@@ -1055,6 +1090,7 @@ public class Obd {
             Alert a = raise(s.key, raw, title(s, raw), advice(s, raw));
             if (a != null) synchronized (alerts) { a.label = s.label; }
         }
+        clearVolt(up);
         // subida rápida del refrigerante: avisa antes de llegar al límite (cuestas largas, ventilador que no prende)
         long[] when = new long[1];
         float before = COOLANT.ago(60000, when);                  // ~1 minuto atrás, con su hora real

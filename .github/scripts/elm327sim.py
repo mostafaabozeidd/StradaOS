@@ -12,9 +12,11 @@ Modo (se lee en cada comando del archivo MODE_FILE, así el guion lo cambia sin 
   noodo    como multi, pero el auto no tiene odómetro (PID A6); se aplica al conectar (lee los PIDs disponibles)
   hang     nunca contesta una consulta de más de un PID (ni el «>»), como el ELM327 v1.5 clon del #77
   dropmulti  corta la conexión TCP con una consulta de más de un PID (2.52, #137: Wi-Fi que se desconecta sin parar)
+  off      contacto apagado: el auto no contesta (NO DATA), solo el voltaje del escáner
   dropz    corta la conexión TCP al recibir ATZ (2.52, #137: Wi-Fi que se reinicia entero); ATI/ATD sí contesta
 
 Cada comando recibido queda en LOG_FILE como una línea JSON: {"t": segundos, "c": comando, "m": modo}.
+Con SET_FILE (JSON, por ejemplo {"rpm": 800, "volt": 12.3, "cool": 88}) se fijan esos datos; sin él, los de siempre.
 La velocidad sube y baja entre 0 y 80 km/h (o fija con SPEED_FILE); el odómetro suma lo recorrido.
 """
 import json
@@ -29,6 +31,7 @@ PORT = int(os.environ.get("ELM_PORT", "35000"))
 MODE_FILE = os.environ.get("ELM_MODE", "/tmp/elm-mode")
 SPEED_FILE = os.environ.get("ELM_SPEED", "/tmp/elm-speed")
 LOG_FILE = os.environ.get("ELM_LOG", "/tmp/elm-log.jsonl")
+SET_FILE = os.environ.get("ELM_SET", "/tmp/elm-set.json")
 ODO0 = 45678.9            # km al empezar
 
 T0 = time.time()
@@ -52,6 +55,14 @@ def speed():
         t = time.time() - T0
         ph = t % 60
         return ph * 80 / 30 if ph < 30 else (60 - ph) * 80 / 30
+
+
+def fixed(k, default):
+    try:
+        with open(SET_FILE) as f:
+            return json.load(f).get(k, default)
+    except (OSError, ValueError):
+        return default
 
 
 def odometer(v):
@@ -85,9 +96,9 @@ def data(pid):
     """Bytes de datos (hex) de un PID, o None si el auto no lo tiene."""
     t = time.time() - T0
     v = speed()
-    rpm = 800 + v * 30
+    rpm = fixed("rpm", 800 + v * 30)
     if pid == 0x04: return "%02X" % int(30 * 255 / 100)
-    if pid == 0x05: return "%02X" % (88 + 40)
+    if pid == 0x05: return "%02X" % (int(fixed("cool", 88)) + 40)
     if pid == 0x06: return "%02X" % 130
     if pid == 0x07: return "%02X" % 126
     if pid == 0x0B: return "%02X" % 45
@@ -103,7 +114,7 @@ def data(pid):
     if pid == 0x2F: return "%02X" % int(60 * 255 / 100)
     if pid == 0x31: return "%04X" % 1200
     if pid == 0x33: return "%02X" % 85
-    if pid == 0x42: return "%04X" % 14100
+    if pid == 0x42: return "%04X" % int(round(fixed("volt", 14.1) * 1000))
     if pid == 0x46: return "%02X" % (28 + 40)
     if pid == 0x49: return "%02X" % 20
     if pid == 0x5C: return "%02X" % (92 + 40)
@@ -136,11 +147,13 @@ def answer(c, m, counter):
         if c in ("ATZ", "ATI", "ATWS"): return ["ELM327 v1.5"]
         if c == "ATDPN": return ["A6"]
         if c == "ATDP": return ["AUTO, ISO 15765-4 (CAN 11/500)"]
-        if c == "ATRV": return ["12.6V"]
+        if c == "ATRV": return ["%.1fV" % fixed("volt", 12.6)]
         return ["OK"]
     if c in ("03", "07", "0A"):
         return ["4%s00" % c[1]]
     if not c.startswith("01") or len(c) < 4:
+        return ["NO DATA"]
+    if m == "off" and c != "0100":
         return ["NO DATA"]
     body = c[2:]
     count = None
