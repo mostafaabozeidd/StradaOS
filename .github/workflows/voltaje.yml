@@ -38,7 +38,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
+        parte: [ a, b ]
+        emu:
           - { api: 23, arch: x86 }
           - { api: 27, arch: x86 }
           - { api: 34, arch: x86_64 }
@@ -52,18 +53,18 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Emulador Android API ${{ matrix.api }}
+      - name: Emulador Android API ${{ matrix.emu.api }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
-          arch: ${{ matrix.arch }}
+          api-level: ${{ matrix.emu.api }}
+          arch: ${{ matrix.emu.arch }}
           target: default
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -skin 1024x600
           emulator-boot-timeout: 900
-          script: python3 .github/scripts/voltaje.py app-prueba.apk capturas/api${{ matrix.api }}
+          script: python3 .github/scripts/voltaje.py app-prueba.apk capturas/api${{ matrix.emu.api }} ${{ matrix.parte }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: voltaje-api${{ matrix.api }}
+          name: voltaje-api${{ matrix.emu.api }}-${{ matrix.parte }}
           path: capturas/

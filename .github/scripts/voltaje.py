@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Alerta de voltaje de la batería en el emulador, con el ELM327 simulado (elm327sim.py).
 
-Uso: voltaje.py app.apk carpeta_de_capturas
+Uso: voltaje.py app.apk carpeta_de_capturas a|b   (dos partes independientes, para correrlas a la vez)
 Mira la lista de alertas que ve el usuario (Ajustes → Alertas) mientras cambian el voltaje y las RPM del auto simulado.
 """
 import json
@@ -13,7 +13,7 @@ import time
 
 PKG = "com.stradaos.launcher.debug"
 ACT = PKG + "/com.stradaos.launcher.Main"
-APK, OUT = sys.argv[1], sys.argv[2]
+APK, OUT, PART = sys.argv[1:4]
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.makedirs(OUT, exist_ok=True)
 fails, shots = [], 0
@@ -122,69 +122,71 @@ while alerts() is None and time.time() - t < 60:
     time.sleep(1)
 check(alerts() is not None, "se lee la página de alertas")
 
-# 1. Contacto puesto, motor apagado: 12,3 V es normal
-never(volt, time.time(), 20, "motor apagado a 12,3 V: sin alerta")
+if PART == "a":
+    # 1. Contacto puesto, motor apagado: 12,3 V es normal
+    never(volt, time.time(), 20, "motor apagado a 12,3 V: sin alerta")
 
-# 2. El caso de todos los días: arranca bajo y a los 40 s ya carga. No tiene que salir nada
-t = car(rpm=800, volt=12.3, cool=88)
-never(volt, t, 40, "recién encendido a 12,3 V: sin alerta")
-t = car(rpm=1500, volt=14.1, cool=88)
-never(volt, t, 40, "carga antes del minuto: nunca hubo alerta")
+    # 2. El caso de todos los días: arranca bajo y a los 40 s ya carga. No tiene que salir nada
+    t = car(rpm=800, volt=12.3, cool=88)
+    never(volt, t, 40, "recién encendido a 12,3 V: sin alerta")
+    t = car(rpm=1500, volt=14.1, cool=88)
+    never(volt, t, 40, "carga antes del minuto: nunca hubo alerta")
 
-# 3. No carga de verdad: avisa pasado el minuto. De paso, una alerta de temperatura que tiene que quedarse
-car(rpm=0, volt=12.3, cool=88)
-time.sleep(6)
-t = car(rpm=800, volt=12.3, cool=102)
-never(volt, t, 58, "sin cargar: nada en el primer minuto")
-s = wait(volt, t, 110)
-check(s is not None and s >= 60, "sin cargar: avisa después del minuto")
-hook("obd-panel", 4)
-shot("panel-con-alerta")
-sh("input keyevent 4")
-time.sleep(2)
-hook("obd-ajustes:obd_alerts", 5)
-shot("alerta-voltaje-bajo")
-check(any(a.startswith("Coolant") for a in alerts() or []), "la alerta de temperatura también está")
+    # 3. No carga de verdad: avisa pasado el minuto. De paso, una alerta de temperatura que tiene que quedarse
+    car(rpm=0, volt=12.3, cool=88)
+    time.sleep(6)
+    t = car(rpm=800, volt=12.3, cool=102)
+    never(volt, t, 58, "sin cargar: nada en el primer minuto")
+    s = wait(volt, t, 110)
+    check(s is not None and s >= 60, "sin cargar: avisa después del minuto")
+    hook("obd-panel", 4)
+    shot("panel-con-alerta")
+    sh("input keyevent 4")
+    time.sleep(2)
+    hook("obd-ajustes:obd_alerts", 5)
+    shot("alerta-voltaje-bajo")
+    check(any(a.startswith("Coolant") for a in alerts() or []), "la alerta de temperatura también está")
 
-# 4. Normal solo 6 s: se queda. Normal 10 s: se va, y la de temperatura no
-car(rpm=1500, volt=14.1, cool=88)
-time.sleep(6)
-t = car(rpm=1500, volt=12.3, cool=88)
-never(lambda l: not volt(l), t, 9, "6 s normal no alcanzan: la alerta sigue")
-t = car(rpm=1500, volt=14.1, cool=88)
-s = wait(lambda l: not volt(l), t, 40)
-check(s is not None and s >= 9.5, "10 s normal: la alerta de voltaje se quita sola")
-check(any(a.startswith("Coolant") for a in alerts() or []), "la alerta de temperatura sigue en la lista")
-shot("se-fue-la-de-voltaje")
-hook("obd-panel", 4)
-shot("panel-sin-la-de-voltaje")
-sh("input keyevent 4")
-time.sleep(2)
+    # 4. Normal solo 6 s: se queda. Normal 10 s: se va, y la de temperatura no
+    car(rpm=1500, volt=14.1, cool=88)
+    time.sleep(6)
+    t = car(rpm=1500, volt=12.3, cool=88)
+    never(lambda l: not volt(l), t, 9, "6 s normal no alcanzan: la alerta sigue")
+    t = car(rpm=1500, volt=14.1, cool=88)
+    s = wait(lambda l: not volt(l), t, 40)
+    check(s is not None and s >= 9.5, "10 s normal: la alerta de voltaje se quita sola")
+    check(any(a.startswith("Coolant") for a in alerts() or []), "la alerta de temperatura sigue en la lista")
+    shot("se-fue-la-de-voltaje")
+    hook("obd-panel", 4)
+    shot("panel-sin-la-de-voltaje")
+    sh("input keyevent 4")
+    time.sleep(2)
+else:
+    # 5. Contacto apagado un rato sin ver las RPM en cero, y otro arranque: vuelve a haber un minuto
+    car(rpm=1500, volt=14.1, cool=88)
+    time.sleep(30)
+    mode("off")
+    time.sleep(45)
+    t = car(rpm=800, volt=12.3, cool=88)
+    mode("multi")
+    never(volt, t, 45, "otro arranque después de apagar: sin alerta en el primer minuto")
 
-# 5. Contacto apagado un rato sin ver las RPM en cero, y otro arranque: vuelve a haber un minuto
-hook("obd-ajustes:obd_alerts", 5)
-mode("off")
-time.sleep(45)
-t = car(rpm=800, volt=12.3, cool=88)
-mode("multi")
-never(volt, t, 45, "otro arranque después de apagar: sin alerta en el primer minuto")
+    # 6. 11,6 V recién encendido: avisa sin esperar el minuto
+    car(rpm=0, volt=12.8, cool=88)
+    time.sleep(6)
+    t = car(rpm=800, volt=11.6, cool=88)
+    s = wait(volt, t, 55)
+    check(s is not None and s >= 14, "11,6 V recién encendido: avisa dentro del primer minuto")
+    shot("muy-bajo-al-encender")
+    t = car(rpm=1500, volt=14.1, cool=88)
+    check(wait(lambda l: not volt(l), t, 40) is not None, "y también se quita sola")
 
-# 6. 11,6 V recién encendido: avisa sin esperar el minuto
-car(rpm=0, volt=12.8, cool=88)
-time.sleep(6)
-t = car(rpm=800, volt=11.6, cool=88)
-s = wait(volt, t, 55)
-check(s is not None and s >= 14, "11,6 V recién encendido: avisa dentro del primer minuto")
-shot("muy-bajo-al-encender")
-t = car(rpm=1500, volt=14.1, cool=88)
-check(wait(lambda l: not volt(l), t, 40) is not None, "y también se quita sola")
-
-# 7. Voltaje alto recién encendido: el minuto no lo tapa
-car(rpm=0, volt=12.8, cool=88)
-time.sleep(6)
-t = car(rpm=800, volt=15.5, cool=88)
-check(wait(lambda l: any("high" in a for a in l if a.startswith("Voltage")), t, 55) is not None,
-      "15,5 V recién encendido: avisa dentro del primer minuto")
+    # 7. Voltaje alto recién encendido: el minuto no lo tapa
+    car(rpm=0, volt=12.8, cool=88)
+    time.sleep(6)
+    t = car(rpm=800, volt=15.5, cool=88)
+    check(wait(lambda l: any("high" in a for a in l if a.startswith("Voltage")), t, 55) is not None,
+          "15,5 V recién encendido: avisa dentro del primer minuto")
 
 log = sh("logcat -d")
 check(not ("FATAL EXCEPTION" in log and PKG in log[log.find("FATAL EXCEPTION"):][:400]), "la app no se cerró")
