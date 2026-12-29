@@ -2656,3 +2656,16 @@ Silencio	Muted
 Lo importante	Important
 Todo	All
 Lo importante: cada giro una sola vez, la llegada y los radares. Silencio: sin voz ni pitidos de radares	Important: each turn once, arrival and speed cameras. Muted: no voice and no camera beeps
+Prueba de llamadas	Phone call test
+Ver si StradaOS puede mostrar, contestar y colgar las llamadas en esta pantalla	Checks if StradaOS can show, answer and hang up calls on this screen
+Parar	Stop
+Ver ejemplo	Show sample
+Toca Empezar y pide que te llamen. Después vuelve aquí y toma una foto de esta lista.	Press Start and have someone call you. Then come back here and take a photo of this list.
+Permite que StradaOS se muestre sobre otras apps y vuelve aquí	Allow StradaOS to show over other apps, then come back here
+Llamada entrante	Incoming call
+Llamando…	Calling…
+En llamada	On a call
+Número privado	Private number
+Contestar	Answer
+Colgar	Hang up
+Ocultar y ver la pantalla de fábrica	Hide and see the factory screen

@@ -2652,3 +2652,16 @@ Silencio	صامت
 Lo importante	المهم
 Todo	الكل
 Lo importante: cada giro una sola vez, la llegada y los radares. Silencio: sin voz ni pitidos de radares	المهم: كل منعطف مرة واحدة والوصول والرادارات. صامت: بلا صوت ولا صفير رادار
+Prueba de llamadas	تجربة المكالمات
+Ver si StradaOS puede mostrar, contestar y colgar las llamadas en esta pantalla	يتأكد هل StradaOS يقدر يعرض المكالمات ويرد ويقفل على هذه الشاشة
+Parar	إيقاف
+Ver ejemplo	عرض مثال
+Toca Empezar y pide que te llamen. Después vuelve aquí y toma una foto de esta lista.	اضغط ابدأ واطلب من أحد أن يتصل بك. بعدها ارجع هنا وصوّر هذه القائمة.
+Permite que StradaOS se muestre sobre otras apps y vuelve aquí	اسمح لـ StradaOS بالظهور فوق التطبيقات الأخرى ثم ارجع هنا
+Llamada entrante	مكالمة واردة
+Llamando…	جارٍ الاتصال…
+En llamada	في مكالمة
+Número privado	رقم خاص
+Contestar	رد
+Colgar	إنهاء
+Ocultar y ver la pantalla de fábrica	إخفاء وعرض شاشة المصنع
