@@ -20568,6 +20568,9 @@ public class Main extends Activity {
                 prefs.getInt("sim_screen", 0), new IntCb() { public void on(int i) {
                     prefs.edit().putInt("sim_screen", i).apply(); rebuild(); showSettings(settingsCat);
                 }});
+            if (!Canal.PLAY) row(sm, "Prueba de llamadas", "Ver si StradaOS puede mostrar, contestar y colgar las llamadas en esta pantalla", null, new Runnable() { public void run() {
+                try { startActivity(new Intent(Main.this, CallTestActivity.class)); } catch (Throwable e) { Guard.log("Prueba de llamadas: " + e); }
+            }});
         }
         LinearLayout c = section(body, "Equipo");
         row(c, "Ajustes del equipo", "Los ajustes de la pantalla (los de la marca si los tiene)", null, new Runnable() { public void run() {

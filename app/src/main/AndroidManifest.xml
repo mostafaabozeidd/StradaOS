@@ -79,6 +79,10 @@
         <activity android:name="com.stradaos.launcher.ObdActivity" android:label="@string/obd_label"
             android:excludeFromRecents="true" android:screenOrientation="unspecified"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"/>
+        <!-- Prueba de llamadas: solo se abre desde Ajustes en StradaOS Prueba -->
+        <activity android:name="com.stradaos.launcher.CallTestActivity" android:exported="false"
+            android:excludeFromRecents="true" android:screenOrientation="unspecified"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"/>
         <service android:name="com.stradaos.launcher.ObdService" android:exported="false"/>
         <!-- 2.49 (#127, #128): la música USB de las pantallas FYT (com.syu.music) avisa al launcher por este servicio -->
         <service android:name="com.stradaos.launcher.FytMusicService" android:exported="true">
