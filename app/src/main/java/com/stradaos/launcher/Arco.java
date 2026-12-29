@@ -350,8 +350,9 @@ final class Arco {
      * vez al tamaño de la vista.
      */
     static final class Car extends View {
-        private final Bitmap photo;
-        private final boolean cut, light;
+        private Bitmap photo;
+        private boolean cut;
+        private final boolean light;
         private final String color;
         private final int accent;
         private Bitmap frame;
@@ -363,6 +364,15 @@ final class Arco {
             this.color = carbColor;
             this.light = light;
             this.accent = accent;
+        }
+
+        /** Cambia la foto (luces encendidas o apagadas) sin armar la pantalla otra vez. */
+        void set(Bitmap b, boolean cutout) {
+            photo = b;
+            cut = cutout;
+            frame = null;   // sin recycle: la pantalla puede estar dibujándola
+            onSizeChanged(getWidth(), getHeight(), 0, 0);
+            invalidate();
         }
 
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {

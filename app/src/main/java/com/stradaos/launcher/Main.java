@@ -277,6 +277,10 @@ public class Main extends Activity {
         try {
             getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(Fyt.CAR_MODE), false, lightsObs);
         } catch (Throwable ignored) { }
+        if (Xy.detect(this)) try {
+            getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(Xy.KEY), false, lightsObs);
+        } catch (Throwable ignored) { }
+        xyLights = Xy.listen(this, new Xy.Listener() { public void onLights() { lightsChanged(); } });
         startFyt();
         IntentFilter t = new IntentFilter(Intent.ACTION_TIME_TICK);
         t.addAction(Intent.ACTION_TIME_CHANGED);
@@ -514,6 +518,9 @@ public class Main extends Activity {
             try { if (o2 != null) cres.unregisterContentObserver(o2); } catch (Throwable ignored) { }
         }}, "StradaObsOff").start();
         h.removeCallbacks(themeRecheck);
+        h.removeCallbacks(lightsApply);
+        try { if (xyLights != null) unregisterReceiver(xyLights); } catch (Throwable ignored) { }
+        xyLights = null;
         stopFyt();
         try { unregisterReceiver(screenReceiver); } catch (Throwable ignored) { }
         try { prefs.unregisterOnSharedPreferenceChangeListener(backupWatch); } catch (Throwable ignored) { }
@@ -1907,6 +1914,7 @@ public class Main extends Activity {
     private void build0(int W, int H) {
         if (getPackageName().endsWith(".debug")) android.util.Log.i("StradaCristal", "armar " + W + "x" + H);
         root.removeAllViews();
+        carSwap = null;
         idleView = null; idleClock = idleDate = idleSpeedTv = null; idleGauge = null;
         // versión de prueba: simular otra pantalla (p. ej. una ancha de 1920x720 en una tablet)
         int sim = getPackageName().endsWith(".debug") ? prefs.getInt("sim_screen", 0) : 0;
@@ -2506,14 +2514,11 @@ public class Main extends Activity {
         chip.setVisibility(prefs.getString("car_tag", "").trim().length() == 0 ? View.GONE : View.VISIBLE);
         placeWrap(card, chip, 20, 46);
 
-        Bitmap photo = CarPhoto.load(this);
+        Bitmap photo = carPhoto();
         if (photo != null) {
             ImageView car = new ImageView(this);
             // 2.18: una foto con fondo (sin recortar) llena el recuadro con esquinas redondas; la recortada, como siempre
-            boolean cutout = false;
-            try { cutout = CarPhoto.hasTransparency(photo); } catch (Throwable ignored) { }
-            if (cutout) car.setImageBitmap(photo);
-            else car.setImageBitmap(CarPhoto.cardCrop(photo, (int) (264 * s), (int) ((160 + dy) * s), 16 * s));
+            carImage(car, photo, 264, 160 + dy, 16);
             car.setScaleType(ImageView.ScaleType.FIT_CENTER);
             place(card, car, 18, 78, 264, 160 + dy);
             car.setOnLongClickListener(new View.OnLongClickListener() {
@@ -5514,18 +5519,22 @@ public class Main extends Activity {
         View.OnLongClickListener photoLong = new View.OnLongClickListener() {
             public boolean onLongClick(View v) { photoMenu(); return true; }
         };
-        Bitmap photo = CarPhoto.load(this);
+        Bitmap photo = carPhoto();
         if (photo != null) {
             boolean cut = false;
             try { cut = CarPhoto.hasTransparency(photo); } catch (Throwable ignored) { }
             View pv;
             // en el mismo recuadro que «Toca para poner la foto»: completa, centrada y sin cortarse
             if (cut) {
-                pv = new Cobalto.CarFit(this, photo);
+                final Cobalto.CarFit fit = new Cobalto.CarFit(this, photo, carPairArea());
+                carSwap = new BmpCb() { public void on(Bitmap b) {
+                    if (CarPhoto.hasTransparency(b)) fit.set(b); else rebuild();
+                }};
+                pv = fit;
                 place(card, pv, px0, cy + 4, pw, ch - 8);
             } else {
                 ImageView car = new ImageView(this);
-                car.setImageBitmap(CarPhoto.cardCrop(photo, (int) (pw * s), (int) ((ch - 8) * s), 16 * s));
+                carImage(car, photo, pw, ch - 8, 16);
                 car.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 place(card, car, px0, cy + 4, pw, ch - 8);
                 pv = car;
@@ -12396,15 +12405,19 @@ public class Main extends Activity {
         pb.addView(pt);
         place(card, pb, arCarW - p - btnW + 6, 12, btnW - 6, 36);
         pb.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { photoMenu(); } });
-        Bitmap photo = CarPhoto.load(this);
+        Bitmap photo = carPhoto();
         boolean cut = false;
-        float ph = arCarH - textB - 10, pw = arCarW - 2 * p + 8;
+        final float ph = arCarH - textB - 10, pw = arCarW - 2 * p + 8;
         if (photo != null) {
             try { cut = CarPhoto.hasTransparency(photo); } catch (Throwable ignored) { }
             if (!cut) photo = CarPhoto.cardCrop(photo, (int) (pw * s), (int) (ph * s), 14 * s);
         }
-        View car = new Arco.Car(this, photo, cut, Carbono.car(prefs.getString("carb_car", "silver")), LIGHT, RED);
+        final Arco.Car car = new Arco.Car(this, photo, cut, Carbono.car(prefs.getString("carb_car", "silver")), LIGHT, RED);
         place(card, car, p - 4, textB, pw, ph);
+        if (photo != null) carSwap = new BmpCb() { public void on(Bitmap b) {
+            boolean c = CarPhoto.hasTransparency(b);
+            car.set(c ? b : CarPhoto.cardCrop(b, (int) (pw * s), (int) (ph * s), 14 * s), c);
+        }};
         car.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showSettings(C_VEHICLE); } });
         car.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { photoMenu(); return true; } });
         card.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showSettings(C_VEHICLE); } });
@@ -13331,14 +13344,11 @@ public class Main extends Activity {
             // carros sin GPS: la foto del vehículo (o su ícono) en lugar de la velocidad
             sv.setVisibility(View.GONE);
             g.setVisibility(View.GONE);
-            Bitmap photo = CarPhoto.load(this);
+            Bitmap photo = carPhoto();
             float pw = w - 2 * m + 8, ph = hh - 34 - 10;
             if (photo != null) {
                 ImageView car = new ImageView(this);
-                boolean cut = false;
-                try { cut = CarPhoto.hasTransparency(photo); } catch (Throwable ignored) { }
-                if (cut) car.setImageBitmap(photo);
-                else car.setImageBitmap(CarPhoto.cardCrop(photo, (int) (pw * s), (int) (ph * s), 12 * s));
+                carImage(car, photo, pw, ph, 12);
                 car.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 place(card, car, m - 4, 34, pw, ph);
             } else {
@@ -17042,35 +17052,121 @@ public class Main extends Activity {
 
     // ── foto del vehículo ──
 
-    private static final int REQ_PHOTO = 41;
+    private static final int REQ_PHOTO = 41, REQ_PHOTO_LIT = 42;
 
-    private void photoMenu() {
-        final boolean has = CarPhoto.load(this) != null;
+    // Dos fotos: la de siempre y, si se quiere, otra con las luces encendidas. Se cambia sola con las luces del carro
+    // (FYT o XYAuto); si la pantalla no las informa, con el tema: oscuro = encendidas.
+
+    /** Cambia la foto que se ve sin armar la pantalla otra vez; null si el tema en uso no la muestra. */
+    private BmpCb carSwap;
+    private boolean carLitShown;
+    private android.content.BroadcastReceiver xyLights;
+
+    /** Luces del carro: 1 encendidas, 0 apagadas, -1 si esta pantalla no las informa. */
+    private int carLights() {
+        int l = fytLights();
+        return l >= 0 ? l : Xy.lights(this);
+    }
+
+    private boolean carLit() {
+        if (!CarPhoto.has(this, true)) return false;
+        if (!CarPhoto.has(this, false)) return true;
+        int l = carLights();
+        return l >= 0 ? l == 1 : !LIGHT;
+    }
+
+    /** La foto que toca ahora, o null si no hay ninguna. */
+    private Bitmap carPhoto() {
+        carLitShown = carLit();
+        Bitmap b = CarPhoto.load(this, carLitShown);
+        if (b == null && carLitShown) { carLitShown = false; b = CarPhoto.load(this, false); }
+        return b;
+    }
+
+    /** Recuadro común de las dos fotos recortadas (si son del mismo tamaño): así el carro no salta al cambiar. */
+    private android.graphics.Rect carPairArea() {
+        try {
+            if (!CarPhoto.has(this, true) || !CarPhoto.has(this, false)) return null;
+            Bitmap a = CarPhoto.load(this, false), b = CarPhoto.load(this, true);
+            if (a == null || b == null || a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight()) return null;
+            if (!CarPhoto.hasTransparency(a) || !CarPhoto.hasTransparency(b)) return null;
+            android.graphics.Rect r = Cobalto.trim(a);
+            r.union(Cobalto.trim(b));
+            return r;
+        } catch (Throwable e) { return null; }
+    }
+
+    /** Pone la foto en su recuadro: la recortada completa; la que tiene fondo, con las esquinas redondas. */
+    private void carImage(final ImageView iv, Bitmap first, final float w, final float hh, final float r) {
+        BmpCb set = new BmpCb() { public void on(Bitmap b) {
+            boolean cut = false;
+            try { cut = CarPhoto.hasTransparency(b); } catch (Throwable ignored) { }
+            iv.setImageBitmap(cut ? b : CarPhoto.cardCrop(b, (int) (w * s), (int) (hh * s), r * s));
+        }};
+        set.on(first);
+        carSwap = set;
+    }
+
+    private void lightsChanged() {
+        h.removeCallbacks(lightsApply);
+        h.postDelayed(lightsApply, 300);
+    }
+
+    /** Se encendieron o apagaron las luces: el tema (solo en «Sistema») y la foto del vehículo. */
+    private final Runnable lightsApply = new Runnable() { public void run() {
+        try {
+            if (prefs == null || root == null) return;
+            boolean st = settingsView != null;
+            if (themeUses("system") && carLights() >= 0) {
+                int was = themeKey();
+                applyTheme();
+                if (was != themeKey()) { applyAccent(); rebuild(); if (st) showSettings(settingsCat); return; }
+            }
+            if (carSwap != null && carLit() != carLitShown) {
+                Bitmap b = carPhoto();
+                if (b != null) carSwap.on(b);
+            }
+            if (st && settingsCat == C_VEHICLE) showSettings(settingsCat);   // «Luces del carro» al día
+        } catch (Throwable e) { Guard.log("Luces del carro: " + e); }
+    }};
+
+    /** Menú de la foto que se está viendo. */
+    private void photoMenu() { photoMenu(carLitShown); }
+
+    private void photoMenu(final boolean lit) {
+        final boolean has = CarPhoto.has(this, lit);
         String[] opts = has ? new String[]{"Elegir otra foto", "Quitar la foto"} : new String[]{"Elegir foto"};
         new TB(this, dlg())
-            .setTitle("Foto del vehículo")
+            .setTitle(lit ? "Foto con las luces encendidas" : "Foto del vehículo")
             .setItems(opts, new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int w) {
-                    if (w == 0) pickPhoto();
-                    else { CarPhoto.delete(Main.this); rebuild(); }
+                    if (w == 0) pickPhoto(lit);
+                    else {
+                        boolean st = settingsView != null;
+                        CarPhoto.delete(Main.this, lit);
+                        rebuild();
+                        if (st) showSettings(settingsCat);
+                    }
                 }
             }).show();
     }
 
-    private void pickPhoto() {
+    private void pickPhoto() { pickPhoto(false); }
+
+    private void pickPhoto(final boolean lit) {
         new TB(this, dlg())
             .setTitle("¿De dónde sacamos la foto?")
             .setMessage("Consejo: usa una foto del carro de lado o de frente. Se usa tal cual, así que se ve mejor recortada (PNG sin fondo) o con un fondo liso.")
             .setPositiveButton("Memoria / USB", new DialogInterface.OnClickListener() {
-                public void onClick(DialogInterface d, int w) { browseImages(); }
+                public void onClick(DialogInterface d, int w) { browseImages(lit); }
             })
             .setNeutralButton("Galería", new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int w) {
                     try {
                         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                         i.setType("image/*");
-                        startActivityForResult(Intent.createChooser(i, "Elige la foto"), REQ_PHOTO);
-                    } catch (Throwable e) { browseImages(); }
+                        startActivityForResult(Intent.createChooser(i, "Elige la foto"), lit ? REQ_PHOTO_LIT : REQ_PHOTO);
+                    } catch (Throwable e) { browseImages(lit); }
                 }
             })
             .setNegativeButton("Cancelar", null)
@@ -17108,16 +17204,18 @@ public class Main extends Activity {
             }
             return;
         }
-        if (req != REQ_PHOTO || res != RESULT_OK || data == null || data.getData() == null) return;
+        if ((req != REQ_PHOTO && req != REQ_PHOTO_LIT) || res != RESULT_OK || data == null || data.getData() == null) return;
         final Uri uri = data.getData();
         processPhoto(new CarPhoto.Opener() {
             public InputStream open() throws Exception { return getContentResolver().openInputStream(uri); }
-        });
+        }, req == REQ_PHOTO_LIT);
     }
 
-    private void browseImages() {
+    private void browseImages() { browseImages(false); }
+
+    private void browseImages(final boolean lit) {
         // versión Play en Android 11+: Android no deja buscar fotos en la memoria; se eligen con su selector
-        if (Canal.PLAY && Store.saf()) { pickImageDocument(REQ_PHOTO, null); return; }
+        if (Canal.PLAY && Store.saf()) { pickImageDocument(lit ? REQ_PHOTO_LIT : REQ_PHOTO, null); return; }
         findImages(15000, "Buscando fotos…", new FilesCb() {
             public void on(final List<File> found) {
                 if (found.isEmpty()) {
@@ -17134,7 +17232,7 @@ public class Main extends Activity {
                             final File f = found.get(w);
                             processPhoto(new CarPhoto.Opener() {
                                 public InputStream open() throws Exception { return new java.io.FileInputStream(f); }
-                            });
+                            }, lit);
                         }
                     }).setNegativeButton("Cancelar", null).show();
             }
@@ -17204,7 +17302,7 @@ public class Main extends Activity {
         }
     }
 
-    private void processPhoto(final CarPhoto.Opener opener) {
+    private void processPhoto(final CarPhoto.Opener opener, final boolean lit) {
         // 2.18 (Andrés): ya no se quita el fondo solo; la foto se usa tal cual (derecha) y quitarlo es opcional
         final ProgressDialogLite pd = new ProgressDialogLite("Abriendo la foto…");
         new Thread(new Runnable() {
@@ -17225,7 +17323,7 @@ public class Main extends Activity {
                     public void run() {
                         pd.dismiss();
                         if (fsrc == null) { toast("No se pudo abrir la imagen" + (ferr != null ? ": " + ferr : "")); return; }
-                        previewPhoto(fsrc, null, 0, falready);
+                        previewPhoto(fsrc, null, 0, falready, lit);
                     }
                 });
             }
@@ -17236,7 +17334,7 @@ public class Main extends Activity {
      * Vista previa de la foto. Sin recortar: se guarda tal cual (achicada). «Quitar el fondo» es opcional y se puede
      * repetir con más fuerza; «Usar la foto original» vuelve a la foto completa.
      */
-    private void previewPhoto(final Bitmap src, final Bitmap cut, final int strength, final boolean already) {
+    private void previewPhoto(final Bitmap src, final Bitmap cut, final int strength, final boolean already, final boolean lit) {
         final Bitmap shown = cut != null ? CarPhoto.fitToCard(cut) : already ? CarPhoto.fitToCard(src) : CarPhoto.scaled(src, 900);
         FrameLayout box = new FrameLayout(this);
         box.setBackgroundColor(CARD);
@@ -17263,7 +17361,7 @@ public class Main extends Activity {
             back.setPadding(pad, (int) (12 * s), pad, (int) (12 * s));
             back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
                 if (dref[0] != null) try { dref[0].dismiss(); } catch (Throwable ignored) { }
-                previewPhoto(src, null, 0, false);
+                previewPhoto(src, null, 0, false, lit);
             }});
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.setMargins(pad, pad / 2, pad, 0);
@@ -17274,8 +17372,18 @@ public class Main extends Activity {
             .setView(col)
             .setPositiveButton("Usar esta", new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int w) {
-                    if (CarPhoto.save(Main.this, shown)) { toast("Foto guardada"); rebuild(); }
-                    else toast("No se pudo guardar la foto");
+                    final ProgressDialogLite pd = new ProgressDialogLite("Guardando la foto…");
+                    new Thread(new Runnable() { public void run() {
+                        final boolean ok = CarPhoto.save(Main.this, shown, cut != null ? cut : already ? src : null, lit);
+                        runOnUiThread(new Runnable() { public void run() {
+                            pd.dismiss();
+                            if (!ok) { toast("No se pudo guardar la foto"); return; }
+                            toast("Foto guardada");
+                            boolean st = settingsView != null;
+                            rebuild();
+                            if (st) showSettings(settingsCat);
+                        }});
+                    }}).start();
                 }
             })
             .setNegativeButton("Cancelar", null);
@@ -17292,8 +17400,8 @@ public class Main extends Activity {
                             runOnUiThread(new Runnable() {
                                 public void run() {
                                     pd.dismiss();
-                                    if (fc2 == null && cut == null) { toast("No se detectó un fondo liso: se usa la foto tal cual"); previewPhoto(src, null, 0, false); }
-                                    else previewPhoto(src, fc2 != null ? fc2 : cut, fc2 != null ? next : strength, false);
+                                    if (fc2 == null && cut == null) { toast("No se detectó un fondo liso: se usa la foto tal cual"); previewPhoto(src, null, 0, false, lit); }
+                                    else previewPhoto(src, fc2 != null ? fc2 : cut, fc2 != null ? next : strength, false, lit);
                                 }
                             });
                         }
@@ -17479,9 +17587,9 @@ public class Main extends Activity {
     private final android.database.ContentObserver lightsObs = new android.database.ContentObserver(new Handler(android.os.Looper.getMainLooper())) {
         @Override public void onChange(boolean selfChange) {
             try {
-                if (prefs == null || root == null || !themeUses("system") || !fytOn()) return;
-                h.removeCallbacks(brightApply);
-                h.postDelayed(brightApply, 300);
+                if (prefs == null || root == null) return;
+                Xy.settingChanged(Main.this);
+                lightsChanged();
             } catch (Throwable ignored) { }
         }
     };
@@ -17813,7 +17921,7 @@ public class Main extends Activity {
 
     /** Modo «Sistema»: sigue el modo oscuro de la pantalla (algunas lo activan al encender las luces del carro). */
     private boolean systemNight() {
-        int l = fytLights();   // FYT: las luces del carro (car_mode); las demás pantallas, el modo oscuro de Android
+        int l = carLights();   // FYT y XYAuto: las luces del carro; las demás pantallas, el modo oscuro de Android
         if (l >= 0) return l == 1;
         try {
             return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
@@ -18654,7 +18762,11 @@ public class Main extends Activity {
         row(c, "Etiqueta", "Versión o placa. Déjala vacía para ocultarla", prefs.getString("car_tag", ""), edit("car_tag", "Etiqueta (vacío para ocultarla)", ""));
         LinearLayout f = section(body, "Foto");
         row(f, "Foto del vehículo", "Se usa tal cual; si quieres, le puedes quitar el fondo", CarPhoto.load(this) != null ? "Configurada" : "Sin foto",
-            new Runnable() { public void run() { photoMenu(); } });
+            new Runnable() { public void run() { photoMenu(false); } });
+        int cl = carLights();
+        row(f, "Foto con las luces encendidas", cl >= 0 ? "Opcional. Se cambia sola al encender las luces del carro"
+                : "Opcional. Esta pantalla no informa las luces: se ve con el tema oscuro",
+            CarPhoto.has(this, true) ? "Configurada" : "Sin foto", new Runnable() { public void run() { photoMenu(true); } });
         LinearLayout un = section(body, "Unidades");
         String su = prefs.getString("speed_unit", "auto");
         segmented(un, "Velocidad", "Automático: mph en EE. UU. y Reino Unido", new String[]{"Auto", "km/h", "mph"}, "kmh".equals(su) ? 1 : "mph".equals(su) ? 2 : 0,
@@ -18739,6 +18851,11 @@ public class Main extends Activity {
             row(eq, "Luces del carro", "Para seguirlas, elige Apariencia → Tema → Modo → Sistema",
                 l < 0 ? I18n.t("Sin datos") : I18n.t(l == 1 ? "Encendidas" : "Apagadas"), new Runnable() { public void run() { showSettings(C_LOOK); } });
         }
+        else if (Xy.detect(this)) {
+            int l = Xy.lights(this);
+            row(eq, "Luces del carro", "Para que los colores también las sigan, elige Apariencia → Tema → Modo → Sistema",
+                l < 0 ? I18n.t("Sin datos") : I18n.t(l == 1 ? "Encendidas" : "Apagadas"), new Runnable() { public void run() { showSettings(settingsCat); } });
+        }
         // 2.26: escáner OBD-II (motor del PR #42 de Jaacern). Apagado por defecto: sin él, nada cambia en el inicio
         LinearLayout ob = section(body, "Escáner OBD-II");
         row(ob, "Guía del escáner", "Qué comprar, cómo conectarlo y qué significa cada cosa · sin internet", null, obdGo("obd_guide"));
@@ -18818,6 +18935,7 @@ public class Main extends Activity {
         final String[] themes = {"dark", "light", "auto", "system"};
         final boolean fy = fytOn();
         segmented(c, "Modo", fy ? "Auto: por horario. Sistema: sigue las luces del carro (pantalla FYT)"
+                : Xy.lights(this) >= 0 ? "Auto: por horario. Sistema: sigue las luces del carro"
                 : "Auto: por horario. Sistema: sigue el modo oscuro de la pantalla (algunas lo cambian al encender las luces)",
             new String[]{"Oscuro", "Claro", "Auto", "Sistema"},
             Math.max(0, java.util.Arrays.asList(themes).indexOf(t)), new IntCb() { public void on(int i) {
@@ -20837,6 +20955,8 @@ public class Main extends Activity {
         compatLine(b, "Tema según las luces, batería y temperatura exterior", "Pantallas FYT (com.syu.ms)", fy,
             fy ? (Fyt.lights(this) >= 0 ? "luces detectadas" : "esta pantalla no informa las luces")
                : Fyt.detect(this) ? "pantalla FYT detectada: elígela en Tu vehículo → Equipo" : null);
+        if (Xy.detect(this)) compatLine(b, "Luces del carro", "XYAuto / Autochips", Xy.lights(this) >= 0,
+            Xy.lights(this) >= 0 ? "luces detectadas" : "esta pantalla no informa las luces");
         if (!Canal.PLAY) compatLine(b, "Carátula de Android Auto (Open Headunit)", "Android 4.1+ · accesibilidad", true, NotifArt.running ? "activada" : "falta activar la accesibilidad");
         compatLine(b, "Música de cualquier app (Spotify, YouTube…)", "Android 5+", SDK >= 21, SDK >= 21 ? (MediaListener.connected ? "activada" : "falta dar acceso a notificaciones") : "no disponible en " + androidName(SDK));
         compatLine(b, "Android Auto con Open Headunit", "Android 4.1+ · cable USB", true, installed(PKG_HUR) ? "Open Headunit instalado" : "falta instalar Open Headunit");

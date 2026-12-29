@@ -203,12 +203,22 @@ final class Cobalto {
      * recuadro sin cortarse. Se compone una vez en un Bitmap.
      */
     static final class CarFit extends View {
-        private final Bitmap car;
+        private Bitmap car;
+        private final android.graphics.Rect area;   // recuadro común de las dos fotos, o null
         private Bitmap out;
 
-        CarFit(Context c, Bitmap car) {
+        CarFit(Context c, Bitmap car, android.graphics.Rect area) {
             super(c);
             this.car = car;
+            this.area = area;
+        }
+
+        /** Cambia la foto (luces encendidas o apagadas) sin armar la pantalla otra vez. */
+        void set(Bitmap b) {
+            car = b;
+            out = null;   // sin recycle: la pantalla puede estar dibujándola
+            onSizeChanged(getWidth(), getHeight(), 0, 0);
+            invalidate();
         }
 
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
@@ -216,7 +226,7 @@ final class Cobalto {
             if (w <= 0 || h <= 0 || car == null) return;
             try { out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); } catch (Throwable e) { return; }
             Canvas c = new Canvas(out);
-            android.graphics.Rect src = trim(car);
+            android.graphics.Rect src = area != null ? area : trim(car);
             float k = Math.min(w * 0.96f / Math.max(1, src.width()), h * 0.90f / Math.max(1, src.height()));
             float cw = src.width() * k, ch = src.height() * k;
             float left = (w - cw) / 2, top = (h - ch) / 2 - h * 0.02f;

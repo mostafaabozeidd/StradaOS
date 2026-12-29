@@ -58,6 +58,8 @@ public class Backup {
 
     private static String photoCache;
     private static long photoStamp = -1;
+    private static String litCache;
+    private static long litStamp = -1;
 
     /** El texto de la copia (JSON). */
     static String build(Context c) throws Exception {
@@ -100,6 +102,17 @@ public class Backup {
                     photoStamp = photo.lastModified();
                 }
                 root.put("photo", photoCache);
+            }
+        }
+        // la foto con las luces encendidas: las copias anteriores no la traen
+        File lit = new File(c.getFilesDir(), CarPhoto.FILE_LIT);
+        if (lit.isFile() && lit.length() > 0 && lit.length() < 6L * 1024 * 1024) {
+            synchronized (Backup.class) {
+                if (litCache == null || litStamp != lit.lastModified()) {
+                    litCache = Base64.encodeToString(readAll(new FileInputStream(lit)), Base64.NO_WRAP);
+                    litStamp = lit.lastModified();
+                }
+                root.put("photo_lit", litCache);
             }
         }
         // íconos propios de las apps (PNG pequeños); siempre va, aunque esté vacío: al restaurar se reemplazan
@@ -379,6 +392,8 @@ public class Backup {
             e.putBoolean("setup_done", true);   // quien restaura ya configuró: no se repite el asistente
             String photo = root.optString("photo", "");
             byte[] data = photo.length() > 0 ? Base64.decode(photo, Base64.DEFAULT) : null;   // antes de guardar: si está dañada, no se cambia nada
+            String lit = root.optString("photo_lit", "");
+            byte[] litData = lit.length() > 0 ? Base64.decode(lit, Base64.DEFAULT) : null;
             // íconos propios: las copias anteriores no los traen y entonces se quedan los de ahora
             JSONObject ic = root.optJSONObject("icons");
             Map<String, byte[]> icons = null;
@@ -392,6 +407,11 @@ public class Backup {
                 FileOutputStream os = new FileOutputStream(new File(c.getFilesDir(), CarPhoto.FILE));
                 try { os.write(data); } finally { os.close(); }
             }
+            if (litData != null && litData.length > 0) {
+                FileOutputStream os = new FileOutputStream(new File(c.getFilesDir(), CarPhoto.FILE_LIT));
+                try { os.write(litData); } finally { os.close(); }
+            }
+            if (data != null || litData != null) CarPhoto.forgetRaw(c);
             if (icons != null) AppIcons.replaceAll(c, icons);
             return null;
         } catch (Throwable ex) {

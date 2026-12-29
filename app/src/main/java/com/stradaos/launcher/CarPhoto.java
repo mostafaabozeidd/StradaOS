@@ -15,6 +15,10 @@ import java.io.InputStream;
 public class CarPhoto {
 
     static final String FILE = "car_custom.png";
+    /** La misma foto con las luces encendidas (opcional). */
+    static final String FILE_LIT = "car_lights.png";
+    // las recortadas completas, sin ajustar al recuadro: con las dos se hace un solo ajuste (ver refit)
+    private static final String RAW = "car_custom_src.png", RAW_LIT = "car_lights_src.png";
     static final int MAX = 900;          // lado máximo al procesar (memoria/CPU de pantallas antiguas)
 
     public interface Opener { InputStream open() throws Exception; }
@@ -246,8 +250,8 @@ public class CarPhoto {
         return Bitmap.createScaledBitmap(b, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), true);
     }
 
-    /** Recorta a lo visible y ajusta al recuadro del launcher (proporción 264x160), sin deformar. */
-    public static Bitmap fitToCard(Bitmap b) {
+    /** Recuadro {minX, minY, maxX, maxY} de lo visible, o null si no hay nada. */
+    private static int[] visible(Bitmap b) {
         int w = b.getWidth(), h = b.getHeight();
         int minX = w, minY = h, maxX = -1, maxY = -1;
         int[] row = new int[w];
@@ -262,7 +266,15 @@ public class CarPhoto {
                 }
             }
         }
-        if (maxX < 0) return b;
+        return maxX < 0 ? null : new int[]{minX, minY, maxX, maxY};
+    }
+
+    /** Recorta a lo visible y ajusta al recuadro del launcher (proporción 264x160), sin deformar. */
+    public static Bitmap fitToCard(Bitmap b) { return fitToCard(b, visible(b)); }
+
+    private static Bitmap fitToCard(Bitmap b, int[] v) {
+        if (v == null) return b;
+        int minX = v[0], minY = v[1], maxX = v[2], maxY = v[3];
         int cw = maxX - minX + 1, ch = maxY - minY + 1;
         // lienzo con la proporción del recuadro (264:160) y un pequeño margen
         float ratio = 264f / 160f;
@@ -281,24 +293,64 @@ public class CarPhoto {
         return out;
     }
 
-    public static boolean save(Context ctx, Bitmap b) {
+    public static boolean save(Context ctx, Bitmap b) { return write(ctx, FILE, b); }
+
+    /**
+     * Guarda la foto normal o la de las luces encendidas. raw = la recortada completa (null si tiene fondo): si las dos
+     * vienen del mismo tamaño se ajustan juntas, para que el carro no se mueva al cambiar de una a otra (el brillo de
+     * los faros agranda lo visible de una sola).
+     */
+    static boolean save(Context ctx, Bitmap shown, Bitmap raw, boolean lit) {
+        if (!write(ctx, lit ? FILE_LIT : FILE, shown)) return false;
+        String rf = lit ? RAW_LIT : RAW;
+        if (raw == null || !write(ctx, rf, raw)) { new File(ctx.getFilesDir(), rf).delete(); return true; }
         try {
-            FileOutputStream os = new FileOutputStream(new File(ctx.getFilesDir(), FILE));
-            b.compress(Bitmap.CompressFormat.PNG, 100, os);
-            os.close();
-            return true;
-        } catch (Throwable e) {
-            return false;
-        }
+            Bitmap o = read(ctx, lit ? RAW : RAW_LIT);
+            if (o == null || o.getWidth() != raw.getWidth() || o.getHeight() != raw.getHeight()) return true;
+            int[] v = visible(raw), u = visible(o);
+            if (v == null || u == null) return true;
+            int[] all = {Math.min(v[0], u[0]), Math.min(v[1], u[1]), Math.max(v[2], u[2]), Math.max(v[3], u[3])};
+            write(ctx, lit ? FILE_LIT : FILE, fitToCard(raw, all));
+            write(ctx, lit ? FILE : FILE_LIT, fitToCard(o, all));
+        } catch (Throwable e) { Guard.log("Fotos del carro: " + e); }
+        return true;
     }
 
-    public static Bitmap load(Context ctx) {
-        File f = new File(ctx.getFilesDir(), FILE);
+    /** Escribe aparte y cambia el nombre al final: si falla, queda la foto anterior. */
+    private static boolean write(Context ctx, String name, Bitmap b) {
+        File tmp = new File(ctx.getFilesDir(), name + ".tmp");
+        try {
+            FileOutputStream os = new FileOutputStream(tmp);
+            boolean ok;
+            try { ok = b.compress(Bitmap.CompressFormat.PNG, 100, os); } finally { os.close(); }
+            if (ok && tmp.renameTo(new File(ctx.getFilesDir(), name))) return true;
+        } catch (Throwable ignored) { }
+        tmp.delete();
+        return false;
+    }
+
+    public static Bitmap load(Context ctx) { return read(ctx, FILE); }
+
+    static Bitmap load(Context ctx, boolean lit) { return read(ctx, lit ? FILE_LIT : FILE); }
+
+    static boolean has(Context ctx, boolean lit) { return new File(ctx.getFilesDir(), lit ? FILE_LIT : FILE).exists(); }
+
+    private static Bitmap read(Context ctx, String name) {
+        File f = new File(ctx.getFilesDir(), name);
         if (!f.exists()) return null;
         try { return BitmapFactory.decodeFile(f.getAbsolutePath()); } catch (Throwable e) { return null; }
     }
 
-    public static void delete(Context ctx) {
-        new File(ctx.getFilesDir(), FILE).delete();
+    public static void delete(Context ctx) { delete(ctx, false); }
+
+    static void delete(Context ctx, boolean lit) {
+        new File(ctx.getFilesDir(), lit ? FILE_LIT : FILE).delete();
+        new File(ctx.getFilesDir(), lit ? RAW_LIT : RAW).delete();
+    }
+
+    /** Tras restaurar una copia: las completas de antes ya no corresponden a las fotos. */
+    static void forgetRaw(Context ctx) {
+        new File(ctx.getFilesDir(), RAW).delete();
+        new File(ctx.getFilesDir(), RAW_LIT).delete();
     }
 }

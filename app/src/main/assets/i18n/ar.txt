@@ -2652,3 +2652,9 @@ Silencio	صامت
 Lo importante	المهم
 Todo	الكل
 Lo importante: cada giro una sola vez, la llegada y los radares. Silencio: sin voz ni pitidos de radares	المهم: كل منعطف مرة واحدة والوصول والرادارات. صامت: بلا صوت ولا صفير رادار
+Foto con las luces encendidas	صورة والأضواء مضاءة
+Opcional. Se cambia sola al encender las luces del carro	اختياري. تتبدل تلقائيًا عند تشغيل أضواء السيارة
+Opcional. Esta pantalla no informa las luces: se ve con el tema oscuro	اختياري. هذه الشاشة لا تُبلغ عن الأضواء، فتظهر مع السمة الداكنة
+Para que los colores también las sigan, elige Apariencia → Tema → Modo → Sistema	لتتبعها الألوان أيضًا، اختر المظهر ← السمة ← الوضع ← النظام
+Auto: por horario. Sistema: sigue las luces del carro	تلقائي: حسب الجدول. النظام: يتبع أضواء السيارة
+Guardando la foto…	جارٍ حفظ الصورة…

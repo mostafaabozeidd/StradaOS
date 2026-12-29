@@ -38,6 +38,7 @@ public class Diag {
             w.println("Build: " + Build.MANUFACTURER + " / " + Build.MODEL + " / " + Build.DEVICE + " / " + Build.PRODUCT);
             w.println("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ") " + Build.DISPLAY);
             w.println("Fingerprint: " + Build.FINGERPRINT);
+            w.println(Xy.report(c));
             w.println();
             List<ApplicationInfo> list = pm.getInstalledApplications(0);
             for (ApplicationInfo ai : list) {

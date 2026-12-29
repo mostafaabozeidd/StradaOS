@@ -2656,3 +2656,9 @@ Silencio	Muted
 Lo importante	Important
 Todo	All
 Lo importante: cada giro una sola vez, la llegada y los radares. Silencio: sin voz ni pitidos de radares	Important: each turn once, arrival and speed cameras. Muted: no voice and no camera beeps
+Foto con las luces encendidas	Photo with the lights on
+Opcional. Se cambia sola al encender las luces del carro	Optional. Switches by itself when you turn on the car lights
+Opcional. Esta pantalla no informa las luces: se ve con el tema oscuro	Optional. This screen doesn't report the lights, so it shows with the dark theme
+Para que los colores también las sigan, elige Apariencia → Tema → Modo → Sistema	To make the colors follow them too, choose Appearance → Theme → Mode → System
+Auto: por horario. Sistema: sigue las luces del carro	Auto: by schedule. System: follows the car lights
+Guardando la foto…	Saving the photo…
